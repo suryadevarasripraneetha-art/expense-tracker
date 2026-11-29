@@ -114,6 +114,17 @@ whole app (`@SpringBootTest`) with the security filter chain and real databases.
 - Jackson 3 (`tools.jackson.*` packages) is the default JSON library.
 - `MockMvcTester` gives AssertJ-style assertions for MockMvc.
 
+### Problems we hit and how we fixed them
+
+Real debugging stories are great interview answers ("Tell me about a bug you fixed").
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Maven: `PKIX path validation failed: validity check failed` | PC clock 12 h behind (Windows Time service disabled). The server's new TLS certificate looked "not valid yet". | Re-enabled Windows Time service + NTP sync. Lesson: TLS, JWT expiry and schedulers all depend on a correct clock. |
+| Flyway: `permission denied for schema public` | `expense_tracker` already existed, owned by `postgres`; our script skipped creating it. In PostgreSQL 15+ only the DB owner can create tables in `public`. | `ALTER DATABASE expense_tracker OWNER TO expense_app` (now part of `create-databases.sql`, so re-running is safe). |
+| `/actuator/health` returned 503 in tests | The mail health indicator tried to reach Mailpit (not running) → overall status DOWN. | `management.health.mail.enabled: false` until emails are added in phase 6. |
+| `password authentication failed for user "postgres"` | Saved password was out of date. | Temporarily allowed localhost without a password (`pg_hba.conf` → `trust`), set a new password, restored `scram-sha-256`. |
+
 ### Interview questions
 
 1. What does `@SpringBootApplication` combine? *(`@Configuration`, `@EnableAutoConfiguration`, `@ComponentScan`)*
