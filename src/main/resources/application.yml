@@ -68,6 +68,11 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    mail:
+      # Mailpit is only needed from phase 6 (emails). Until then, don't let a
+      # stopped mail server mark the whole app as DOWN.
+      enabled: false
 
 # ---------- Swagger / OpenAPI ----------
 springdoc:
