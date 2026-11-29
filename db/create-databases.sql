@@ -19,5 +19,10 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'expense_tracker') \
 SELECT 'CREATE DATABASE expense_tracker_test OWNER expense_app'
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'expense_tracker_test') \gexec
 
+-- If a database already existed (e.g. created by an installer), make sure the
+-- app role owns it, otherwise it can't create tables in the "public" schema.
+ALTER DATABASE expense_tracker OWNER TO expense_app;
+ALTER DATABASE expense_tracker_test OWNER TO expense_app;
+
 SELECT datname AS database, pg_get_userbyid(datdba) AS owner
 FROM pg_database WHERE datname LIKE 'expense_tracker%' ORDER BY datname;
