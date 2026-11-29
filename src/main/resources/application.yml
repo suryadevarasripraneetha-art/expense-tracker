@@ -1,0 +1,76 @@
+# ============================================================
+#  Common settings (apply to every profile)
+#  Profile-specific files override these:
+#    application-dev.yml   -> local development (default)
+#    application-test.yml  -> automated tests
+#  Secrets are NOT stored here. They come from environment
+#  variables or the git-ignored .env file in the project root.
+# ============================================================
+spring:
+  application:
+    name: expense-tracker
+
+  # Load KEY=value pairs from ./.env (if it exists) as properties.
+  config:
+    import: optional:file:.env[.properties]
+
+  profiles:
+    default: dev
+
+  # ---------- PostgreSQL (main relational data) ----------
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:expense_tracker}
+    username: ${DB_USERNAME:expense_app}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      pool-name: expense-tracker-pool
+
+  jpa:
+    # Don't keep a DB session open while the HTTP response is rendered.
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks entities match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  # ---------- Flyway (versioned SQL migrations) ----------
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  # ---------- MongoDB (notifications, audit log, reports) ----------
+  mongodb:
+    uri: ${MONGO_URI:mongodb://localhost:27017/expense_tracker}
+
+  # ---------- Mail (Mailpit catches all mail locally) ----------
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+
+  # Java 21 virtual threads for request handling.
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# ---------- Actuator (health / metrics) ----------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+# ---------- Swagger / OpenAPI ----------
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

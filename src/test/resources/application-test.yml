@@ -1,0 +1,14 @@
+# Test profile: same local PostgreSQL / MongoDB servers,
+# but separate databases so tests never touch your real data.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_TEST_NAME:expense_tracker_test}
+  mongodb:
+    uri: ${MONGO_TEST_URI:mongodb://localhost:27017/expense_tracker_test}
+  flyway:
+    # Tests may wipe the test database to start from a clean schema.
+    clean-disabled: false
+
+logging:
+  level:
+    com.expensetracker: INFO
