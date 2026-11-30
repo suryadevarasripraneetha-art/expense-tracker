@@ -74,6 +74,29 @@ management:
       # stopped mail server mark the whole app as DOWN.
       enabled: false
 
+# ---------- App-specific settings (bound to typed classes) ----------
+app:
+  security:
+    jwt:
+      # Base64-encoded 32-byte key from .env. Never commit a real value.
+      secret: ${JWT_SECRET}
+      issuer: expense-tracker
+      access-token-ttl: 15m
+    refresh-token:
+      cookie-name: refresh_token
+      # Secure = cookie only sent over HTTPS. Turned off in the dev profile (http://localhost).
+      cookie-secure: true
+      remember-me-ttl: 30d   # "Remember me" ticked: stay logged in for 30 days
+      session-ttl: 12h       # Not ticked: cookie dies with the browser; token max 12 hours
+    lockout:
+      max-attempts: 5
+      duration: 15m
+  # First admin account, created at startup if it doesn't exist (values from .env).
+  admin:
+    name: ${ADMIN_NAME:Administrator}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+
 # ---------- Swagger / OpenAPI ----------
 springdoc:
   swagger-ui:

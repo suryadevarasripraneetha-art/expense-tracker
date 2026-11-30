@@ -9,6 +9,16 @@ spring:
     # Tests may wipe the test database to start from a clean schema.
     clean-disabled: false
 
+app:
+  security:
+    jwt:
+      # Fixed TEST-ONLY key ("test-only-key-for-unit-tests-32b"), so tests never need your real secret.
+      secret: dGVzdC1vbmx5LWtleS1mb3ItdW5pdC10ZXN0cy0zMmI=
+  admin:
+    name: Test Admin
+    email: admin@test.local
+    password: TestAdmin123
+
 logging:
   level:
     com.expensetracker: INFO
