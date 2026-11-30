@@ -555,3 +555,122 @@ calling `this.summary(...)`, the call wouldn't pass through the proxy and the ca
 6. What are the risks of caching (stale data, memory, multi-instance deployments)? How do Redis or a TTL help?
 7. Why didn't we put the monthly report method inside `AnalysisService`?
 8. How do you compute "amount needed per month to reach a goal by a date"? What edge cases exist?
+
+---
+
+## Phase 6 – Emails, notifications, audit log, recurring expenses, monthly report
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Database | `V8__email_verification_and_tokens.sql`, `V9__create_recurring_expenses.sql` | Verified flag, email preference, single-use tokens, recurring expenses |
+| Mail | `mail/MailService`, `EmailTemplates`, `AppMailProperties` | HTML + text emails, sent `@Async`, failures logged |
+| Account emails | `auth/UserTokenService`, `AccountEmailListener`, `event/AccountEvents` | Verify email, forgot/reset password, "password changed" notice |
+| Notifications (MongoDB) | `notification/*` | Bell list, unread count, mark read, budget alerts (deduplicated), TTL 180 days |
+| Audit log (MongoDB) | `audit/*` | Signups, logins, failures, lockouts, password events, IP + user agent, TTL 1 year |
+| Recurring expenses | `recurring/*` | Weekly/monthly/yearly; daily job at 00:05 with catch-up |
+| Monthly report | `report/*` | Job on the 1st at 08:00: saves report in MongoDB, notifies, emails (idempotent) |
+| Infrastructure | `config/AsyncSchedulingConfig` | `@EnableAsync`, `@EnableScheduling` |
+| Tests | 7 new classes (27 tests) + `support/TestMailbox` | Emails captured in memory; Awaitility waits for async work |
+
+### Endpoints
+
+| Method | URL | Notes |
+|---|---|---|
+| POST | `/api/auth/verify-email` | `{"token": "..."}` from the email link |
+| POST | `/api/auth/resend-verification` | Logged in; older links stop working |
+| POST | `/api/auth/forgot-password` | Always 202 with the same message |
+| POST | `/api/auth/reset-password` | `{"token", "newPassword"}`; unlocks the account, logs out all devices |
+| PUT | `/api/users/me/preferences` | `{"monthlyReportEmail": false}` |
+| GET | `/api/users/me/activity` | My login/security history |
+| GET | `/api/notifications` (`?unreadOnly=true`), `/unread-count` | |
+| POST | `/api/notifications/{id}/read`, `/read-all` · DELETE `/{id}` | |
+| GET/POST/PUT/DELETE | `/api/recurring-expenses` | |
+| GET | `/api/reports`, `/api/reports/{month}` | Saved monthly reports |
+| GET | `/api/admin/audit?userId=` | Admin |
+| POST | `/api/admin/jobs/recurring-expenses?date=` · `/api/admin/jobs/monthly-reports?month=` | Admin: run a job now |
+
+### Try it
+1. Start **Mailpit**: `D:\DevTools\Mailpit\mailpit.exe`, then open **http://localhost:8025** (all app emails land here).
+2. Sign up in Swagger → a "Confirm your email" email appears in Mailpit. Copy the token from the link,
+   call **POST /api/auth/verify-email** → `GET /api/users/me` shows `emailVerified: true`.
+3. **POST /api/auth/forgot-password** → reset email → **POST /api/auth/reset-password**.
+4. Create a small budget and exceed it → a notification in **GET /api/notifications** + one "Budget exceeded" email.
+5. **POST /api/recurring-expenses** with `"startDate"` = today → the expense appears immediately.
+6. As admin: **POST /api/admin/jobs/monthly-reports?month=2026-11** → summary email + **GET /api/reports**.
+7. **GET /api/users/me/activity** → your logins, with IP and browser.
+
+### Concepts
+
+**Application events.** `ApplicationEventPublisher.publishEvent(new PasswordChanged(userId))`. The publisher doesn't know
+who listens. Listeners (`@EventListener`, `@TransactionalEventListener`) react. Adding "also send an SMS" means adding
+a listener, not editing the service (open/closed principle, loose coupling).
+
+**`@TransactionalEventListener` (AFTER_COMMIT).** Runs only if the transaction commits: no "confirm your email" for a signup
+that rolled back. `fallbackExecution = true` also runs it when there was no transaction. Since Spring 6.1, a transactional
+listener that is also `@Transactional` must use `REQUIRES_NEW` (the original transaction is already over).
+
+**`@Async`.** Runs the method on a background thread (Boot's task executor; virtual threads here). The HTTP response doesn't
+wait for the SMTP server. Exceptions don't reach the caller, so they're logged. Like `@Transactional`, it works through a proxy
+(self-invocation doesn't go async).
+
+**`@Scheduled(cron = "...")`.** Spring cron has 6 fields: second minute hour day month weekday. `"-"` disables a job (the test profile).
+With several app instances every instance runs the job, so you'd add a distributed lock (ShedLock).
+
+**Idempotent jobs.** Running the monthly job twice must not email twice: check "already done?" and back it with a unique index
+`(userId, month)` in MongoDB, catching `DuplicateKeyException` for the race. The recurring job is idempotent because it tracks `nextRunDate`.
+
+**Catch-up and per-item transactions.** If the app was off for three days, the next run creates all missed occurrences.
+Each recurring item is processed in its own `REQUIRES_NEW` transaction, so one broken item doesn't roll back the others.
+
+**Computing dates from the start.** The n-th monthly occurrence is `start.plusMonths(n)`, not "previous + 1 month",
+otherwise 31 Jan → 28 Feb → 28 Mar drifts. `FrequencyTest` checks this, plus leap days.
+
+**Single-use tokens.** Random 256-bit value in the link, only its SHA-256 hash in the database, an expiry (24 h / 30 min),
+`used_at` to stop reuse, and older open tokens are invalidated when a new one is requested.
+
+**No user enumeration in "forgot password".** Same response and timing for known and unknown emails. The email is sent asynchronously.
+
+**Verification policy (trade-off).** Unverified users can log in; the API exposes `emailVerified`. Stricter option: refuse login
+until verified (`UserDetails.isEnabled()` → false). Friendlier signup vs. guaranteed-valid emails.
+
+**MongoDB vs PostgreSQL in one app (polyglot persistence).** Relational data with constraints and joins (money!) stays in PostgreSQL.
+Append-heavy, schema-flexible, auto-expiring data (notifications, audit events, nested report snapshots) fits MongoDB.
+Note: there are no transactions spanning both databases.
+
+**TTL indexes.** `@Indexed(expireAfter = "180d")` on a date field: MongoDB deletes old documents by itself. No cleanup job needed.
+
+**`MongoRepository` vs `MongoTemplate`.** Repositories for typical queries (derived from method names); `MongoTemplate` for
+lower-level operations like `updateMulti` ("mark all as read" in one command).
+
+**HTML email safety.** Email clients ignore `<style>`, so styles are inline. Every user value is HTML-escaped (`HtmlUtils.htmlEscape`),
+otherwise a name like `<a href=evil>` would be injected into the email. Always include a plain-text part too.
+
+**Audit logging.** Who did what, when, from where (IP, user agent). It must never break the action, so failures are swallowed and logged.
+`X-Forwarded-For` should only be trusted from your own reverse proxy.
+
+**Testing async code.** `TestMailbox` replaces the real mail sender (Boot backs off when a `JavaMailSender` bean exists) and
+captures messages. Awaitility (`await().atMost(10s).until(...)`) waits for background work instead of `Thread.sleep` guessing.
+
+### Problems we hit in phase 6
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Login without `"rememberMe"` returned 400 | **Jackson 3** (Spring Boot 4) fails on a missing value for a primitive `boolean` by default | `Boolean rememberMe` + `rememberMeOrFalse()` |
+| Test mailbox showed `MimeMultipart@…` instead of text | Skipping the real send meant `saveChanges()` never ran, so the Content-Type header still said text/plain | Check for `Multipart` content before checking the MIME type |
+| Recurring test expected tomorrow, app created one today | Test date maths: 31 Aug + 3 months = 30 Nov (today) | Use the 1st of the month in the test |
+| `application.yml` would have had `spring.data:` twice | YAML forbids duplicate keys (Spring Boot fails to start) | Merged `data.web` and `data.mongodb` under one `data:` |
+
+### Interview questions
+
+1. `@EventListener` vs `@TransactionalEventListener`: when does each run? What happens if the transaction rolls back?
+2. How does `@Async` work, which thread runs the method, and what happens to exceptions?
+3. Why send emails after commit and asynchronously?
+4. Write a cron expression for "08:00 on the 1st of every month". What problem appears with several app instances?
+5. What makes a scheduled job idempotent? How did we make the monthly report idempotent?
+6. How would you design password reset securely? (token entropy, hashing, expiry, single use, no enumeration)
+7. Why store notifications and audit logs in MongoDB instead of PostgreSQL? What do you lose?
+8. What is a TTL index?
+9. How do you test code that runs on background threads?
+10. Why must you escape user input in HTML emails?
