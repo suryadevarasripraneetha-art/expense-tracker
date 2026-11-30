@@ -1,5 +1,7 @@
 package com.expensetracker.auth;
 
+import com.expensetracker.audit.AuditAction;
+import com.expensetracker.audit.AuditService;
 import com.expensetracker.common.exception.BusinessException;
 import com.expensetracker.security.SecurityProperties;
 import com.expensetracker.user.User;
@@ -8,14 +10,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
+import java.util.Optional;
 
 /**
  * Issues, rotates and revokes refresh tokens.
@@ -28,15 +25,14 @@ import java.util.HexFormat;
 @Service
 public class RefreshTokenService {
 
-    private static final int TOKEN_BYTES = 32; // 256 random bits
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final RefreshTokenRepository repository;
+    private final AuditService auditService;
     private final Duration rememberMeTtl;
     private final Duration sessionTtl;
 
-    public RefreshTokenService(RefreshTokenRepository repository, SecurityProperties properties) {
+    public RefreshTokenService(RefreshTokenRepository repository, SecurityProperties properties, AuditService auditService) {
         this.repository = repository;
+        this.auditService = auditService;
         this.rememberMeTtl = properties.refreshToken().rememberMeTtl();
         this.sessionTtl = properties.refreshToken().sessionTtl();
     }
@@ -53,7 +49,7 @@ public class RefreshTokenService {
     public IssuedToken issue(User user, boolean rememberMe) {
         Duration ttl = rememberMe ? rememberMeTtl : sessionTtl;
         Instant expiresAt = Instant.now().plus(ttl);
-        String raw = newRandomToken();
+        String raw = SecureTokens.newToken();
         repository.save(new RefreshToken(user, hash(raw), rememberMe, expiresAt));
         return new IssuedToken(raw, rememberMe, ttl, expiresAt);
     }
@@ -72,6 +68,8 @@ public class RefreshTokenService {
         if (current.isRevoked()) {
             log.warn("Refresh token reuse detected for user {} - revoking all sessions", current.getUser().getId());
             repository.revokeAllForUser(current.getUser().getId(), now);
+            auditService.record(current.getUser().getId(), current.getUser().getEmail(),
+                    AuditAction.REFRESH_TOKEN_REUSE, "Old refresh token used again; all sessions revoked");
             throw invalidToken();
         }
         if (current.isExpired(now) || !current.getUser().isEnabled()) {
@@ -83,10 +81,13 @@ public class RefreshTokenService {
         return new Rotation(current.getUser(), next);
     }
 
-    /** Logout on this device. Unknown or already-revoked tokens are simply ignored. */
+    /** Logout on this device; returns the token's user id. Unknown tokens are simply ignored. */
     @Transactional
-    public void revoke(String rawToken) {
-        repository.findByTokenHash(hash(rawToken)).ifPresent(t -> t.revoke(Instant.now()));
+    public Optional<Long> revoke(String rawToken) {
+        return repository.findByTokenHash(hash(rawToken)).map(token -> {
+            token.revoke(Instant.now());
+            return token.getUser().getId();
+        });
     }
 
     /** Logout everywhere, e.g. after a password change or when an admin disables the account. */
@@ -99,22 +100,8 @@ public class RefreshTokenService {
         return new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token is invalid or expired. Please log in again.");
     }
 
-    private static String newRandomToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
 
-    /**
-     * SHA-256 is fine here (unlike passwords) because the token is 256 random bits:
-     * there's nothing to guess, so a slow hash like BCrypt isn't needed.
-     */
     static String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return SecureTokens.sha256(rawToken);
     }
 }

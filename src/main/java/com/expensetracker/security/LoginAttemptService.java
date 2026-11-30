@@ -1,5 +1,7 @@
 package com.expensetracker.security;
 
+import com.expensetracker.audit.AuditAction;
+import com.expensetracker.audit.AuditService;
 import com.expensetracker.user.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -23,11 +25,13 @@ import java.time.Instant;
 public class LoginAttemptService {
 
     private final UserRepository userRepository;
+    private final AuditService auditService;
     private final int maxAttempts;
     private final Duration lockDuration;
 
-    public LoginAttemptService(UserRepository userRepository, SecurityProperties properties) {
+    public LoginAttemptService(UserRepository userRepository, SecurityProperties properties, AuditService auditService) {
         this.userRepository = userRepository;
+        this.auditService = auditService;
         this.maxAttempts = properties.lockout().maxAttempts();
         this.lockDuration = properties.lockout().duration();
     }
@@ -36,12 +40,15 @@ public class LoginAttemptService {
     @Transactional
     public void onLoginFailure(AuthenticationFailureBadCredentialsEvent event) {
         String email = event.getAuthentication().getName();
-        userRepository.findByEmail(email).ifPresent(user -> {
+        var account = userRepository.findByEmail(email);
+        auditService.record(account.map(u -> u.getId()).orElse(null), email, AuditAction.LOGIN_FAILED, null);
+        account.ifPresent(user -> {
             int attempts = user.getFailedLoginAttempts() + 1;
             if (attempts >= maxAttempts) {
                 user.setLockedUntil(Instant.now().plus(lockDuration));
                 user.setFailedLoginAttempts(0);
                 log.warn("Account {} locked for {} after {} failed logins", user.getId(), lockDuration, attempts);
+                auditService.record(user.getId(), email, AuditAction.ACCOUNT_LOCKED, "Locked for " + lockDuration.toMinutes() + " minutes");
             } else {
                 user.setFailedLoginAttempts(attempts);
             }
@@ -55,6 +62,7 @@ public class LoginAttemptService {
         if (!(event.getAuthentication().getPrincipal() instanceof AppUserDetails details)) {
             return;
         }
+        auditService.record(details.getId(), details.getUsername(), AuditAction.LOGIN_SUCCESS, null);
         userRepository.findById(details.getId()).ifPresent(user -> {
             if (user.getFailedLoginAttempts() != 0 || user.getLockedUntil() != null) {
                 user.setFailedLoginAttempts(0);

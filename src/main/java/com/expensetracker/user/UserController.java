@@ -2,6 +2,7 @@ package com.expensetracker.user;
 
 import com.expensetracker.security.CurrentUserId;
 import com.expensetracker.user.dto.ChangePasswordRequest;
+import com.expensetracker.user.dto.UpdatePreferencesRequest;
 import com.expensetracker.user.dto.UpdateProfileRequest;
 import com.expensetracker.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -42,6 +43,12 @@ public class UserController {
     @PutMapping
     public UserResponse updateProfile(@CurrentUserId Long userId, @Valid @RequestBody UpdateProfileRequest request) {
         return userService.updateProfile(userId, request);
+    }
+
+    @Operation(summary = "Email preferences", description = "monthlyReportEmail: send the monthly summary on the 1st")
+    @PutMapping("/preferences")
+    public UserResponse updatePreferences(@CurrentUserId Long userId, @Valid @RequestBody UpdatePreferencesRequest request) {
+        return userService.updatePreferences(userId, request);
     }
 
     @Operation(summary = "Change my password", description = "Also logs out all devices.")

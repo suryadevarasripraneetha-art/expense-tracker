@@ -46,6 +46,7 @@ public class AdminAccountInitializer implements ApplicationRunner {
         String name = (admin.name() == null || admin.name().isBlank()) ? "Administrator" : admin.name().trim();
         User user = new User(name, email, passwordEncoder.encode(admin.password()));
         user.setRole(Role.ADMIN);
+        user.setEmailVerified(true); // configured by the operator, nothing to verify
         userRepository.save(user);
         log.info("Created admin account {}", email); // never log the password
     }

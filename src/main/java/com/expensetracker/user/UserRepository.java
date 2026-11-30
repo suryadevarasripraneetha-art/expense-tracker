@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -19,4 +20,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Signup: is this email already registered? */
     @Query("select count(u) > 0 from User u where lower(u.email) = lower(:email)")
     boolean existsByEmail(@Param("email") String email);
+
+    /** For batch jobs: only ids, so thousands of users don't all sit in memory as entities. */
+    @Query("select u.id from User u where u.enabled = true order by u.id")
+    List<Long> findEnabledUserIds();
 }
