@@ -8,6 +8,8 @@ import com.expensetracker.common.web.SortValidator;
 import com.expensetracker.income.dto.IncomeRequest;
 import com.expensetracker.income.dto.IncomeResponse;
 import com.expensetracker.user.UserRepository;
+import com.expensetracker.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -45,6 +47,7 @@ public class IncomeService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public IncomeResponse create(Long userId, IncomeRequest request) {
         Income income = new Income(userRepository.getReferenceById(userId), Money.of(request.amount()),
                 request.source().trim(), request.receivedOn(), trimToNull(request.note()));
@@ -52,6 +55,7 @@ public class IncomeService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public IncomeResponse update(Long userId, Long id, IncomeRequest request) {
         Income income = owned(userId, id);
         income.setAmount(Money.of(request.amount()));
@@ -62,6 +66,7 @@ public class IncomeService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public void delete(Long userId, Long id) {
         incomeRepository.delete(owned(userId, id));
     }
