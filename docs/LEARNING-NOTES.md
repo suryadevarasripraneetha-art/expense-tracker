@@ -137,3 +137,161 @@ Real debugging stories are great interview answers ("Tell me about a bug you fix
 8. How does Spring AOP work internally, and why doesn't self-invocation trigger an aspect?
 9. Difference between a unit test and an integration test? When use each?
 10. What are Java records and why are they good DTOs?
+
+---
+
+## Phase 2 – Signup, login, remember me, roles
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Database | `V1__create_users.sql`, `V2__create_refresh_tokens.sql` | Users; refresh tokens (only SHA-256 hashes stored) |
+| User | `user/User`, `Role`, `UserRepository` | Entity, USER/ADMIN enum, case-insensitive email lookup |
+| Settings | `security/SecurityProperties`, `user/AdminProperties` | `app.security.*` / `app.admin.*` as typed, validated records |
+| Validation | `common/validation/StrongPassword` (+ validator) | Custom constraint: 8–72 chars, letter + digit |
+| Login plumbing | `security/AppUserDetails`, `AppUserDetailsService` | Teach Spring Security how to load our users |
+| JWT | `security/JwtConfig`, `TokenService` | Sign (encode) and verify (decode) HS256 tokens |
+| Auth API | `auth/AuthController`, `AuthService`, `dto/*` | `/api/auth/signup`, `/login`, `/refresh`, `/logout`, `/logout-all` |
+| Refresh tokens | `auth/RefreshToken`, `RefreshTokenRepository`, `RefreshTokenService`, `RefreshTokenCookies` | Remember me, rotation, reuse detection, cookie flags |
+| Profile API | `user/UserController`, `UserService` | `/api/users/me` (view, rename, change password) |
+| Admin API | `user/AdminUserController` | `/api/admin/users` list + enable/disable (ADMIN only) |
+| First admin | `user/AdminAccountInitializer` | Creates the admin from `.env` at startup |
+| Lockout | `security/LoginAttemptService` | 5 wrong passwords → locked 15 minutes |
+| Security rules | `config/SecurityConfig`, `security/Rest*` | Who may call what; 401/403 as JSON |
+| Tests | 45 tests in total | Unit (Mockito), slice (`@DataJpaTest`), end-to-end (MockMvc) |
+
+### How login works
+
+```
+ 1. POST /api/auth/login {email, password, rememberMe}
+      AuthenticationManager → AppUserDetailsService loads user by email
+                            → locked? disabled? → compare BCrypt hash
+      ✔ → access token (JWT, 15 min) in JSON  +  refresh token in HttpOnly cookie
+
+ 2. GET /api/users/me   Authorization: Bearer <JWT>
+      BearerTokenAuthenticationFilter → JwtDecoder checks signature, exp, iss
+      → role claim "USER" becomes authority ROLE_USER → controller runs
+
+ 3. Access token expired → POST /api/auth/refresh (browser sends cookie by itself)
+      old refresh token revoked, new one issued (rotation) → new access token
+
+ 4. POST /api/auth/logout → refresh token revoked, cookie deleted (Max-Age=0)
+```
+
+### Try it yourself in Swagger
+
+1. Run the app, open http://localhost:8080/swagger-ui.html
+2. **Auth → POST /api/auth/signup** → *Try it out* → edit the example → *Execute* → **201**
+3. **POST /api/auth/login** with the same email/password and `"rememberMe": true` → copy `accessToken`
+4. Click **Authorize** (top right) → paste the token (no "Bearer " needed) → *Authorize*
+5. **My account → GET /api/users/me** → **200** with your profile
+6. **Admin → GET /api/admin/users** → **403** (you're a USER)
+7. *Logout* in the Authorize dialog, log in as the admin from `.env`, authorize with that token → **200**
+8. **POST /api/auth/refresh** → works without a token: the browser sent the cookie
+9. Paste an access token into https://jwt.io to see its header and payload (never paste production tokens into websites)
+
+### Concepts
+
+**Authentication vs authorization.** Authentication = *who are you?* (login, JWT check → 401 if it fails).
+Authorization = *what may you do?* (`hasRole('ADMIN')` → 403 if it fails).
+
+**Spring Security filter chain.** Every request passes through a chain of servlet filters before
+reaching a controller. Ours: `BearerTokenAuthenticationFilter` reads the JWT and sets the
+`SecurityContext`; `AuthorizationFilter` applies the URL rules; `ExceptionTranslationFilter` turns
+security exceptions into 401/403 via our `RestAuthenticationEntryPoint` / `RestAccessDeniedHandler`.
+Errors there happen *before* any controller, which is why `@RestControllerAdvice` can't handle them.
+
+**Sessions vs tokens (stateless).** A session stores "who is logged in" on the server and gives the browser
+a session-id cookie. A JWT carries that information itself, signed. The server stores nothing, so any
+server instance can verify it (easy to scale). Downside: a JWT can't be "taken back" before it expires.
+That's why access tokens are short (15 min) and refresh tokens are stored and revocable.
+
+**JWT structure.** `header.payload.signature`, each Base64URL-encoded. The payload is *readable by anyone*;
+the signature only proves it wasn't changed. Claims we use: `iss`, `sub` (user id), `iat`, `exp`, `role`, `email`.
+
+**HS256 vs RS256.** HS256 = one shared secret signs and verifies (good for one app). RS256 = private key
+signs, public key verifies (good when other services must verify but not create tokens).
+
+**BCrypt.** Slow on purpose (cost factor 10 ≈ 1024 rounds), with a random salt per password, so identical
+passwords get different hashes and brute-forcing is expensive. Only the first 72 bytes count (hence our max length).
+`DelegatingPasswordEncoder` stores `{bcrypt}…` so the algorithm can be upgraded later.
+
+**Why SHA-256 is fine for refresh tokens but not passwords.** A refresh token is 256 random bits:
+nothing to guess. Passwords are human-chosen and guessable, so they need a slow, salted hash.
+
+**Cookie flags.** `HttpOnly` (JS can't read it → XSS can't steal it), `Secure` (HTTPS only),
+`SameSite=Strict` (not sent from other sites → CSRF protection), `Path=/api/auth` (sent only where needed),
+`Max-Age` (persistent "remember me" cookie) vs no Max-Age (session cookie, gone when the browser closes).
+
+**CSRF and why it's disabled here.** CSRF tricks a browser into sending a request with cookies the browser
+attaches automatically. Our API is authorized by the `Authorization` header, which browsers never attach
+automatically, and our only cookie is SameSite=Strict. With session cookies, CSRF protection must stay on.
+
+**XSS.** Injected JavaScript running in your page. It could read tokens from `localStorage`, but not HttpOnly cookies.
+So: keep the access token in memory (JS variable), the refresh token in an HttpOnly cookie.
+
+**Refresh token rotation + reuse detection.** Each refresh replaces the token. If a replaced token is used
+again, either the user or an attacker has an old copy → revoke all sessions of that user.
+
+**`@Transactional(noRollbackFor = …)`.** By default a RuntimeException rolls the transaction back.
+On reuse detection we revoke everything *and* throw, so we tell Spring to commit anyway.
+
+**Why login is NOT `@Transactional`.** The lockout counter is saved by an event listener during
+`authenticate()`. If login ran in a transaction, the BadCredentialsException would roll that save back.
+
+**Spring events.** `AuthenticationManager` publishes `AuthenticationFailureBadCredentialsEvent` /
+`AuthenticationSuccessEvent`; `@EventListener` methods react. The publisher doesn't know the listeners
+(loose coupling). Events are synchronous by default (same thread, same transaction rules).
+
+**User enumeration.** "Wrong password" and "no such email" give the same 401 message, so attackers
+can't discover which emails are registered.
+
+**Dirty checking.** Inside a transaction, changing a managed entity (`user.setFullName(...)`) is enough.
+Hibernate detects the change and writes it at commit. No `save()` call needed.
+
+**`@ConfigurationProperties` (records).** YAML → typed, validated Java objects. Better than scattering
+`@Value("${...}")`: one place, type-safe Durations ("15m"), startup fails fast if something's missing.
+
+**`ApplicationRunner`.** Code that runs once after the app has started, here to create the first admin.
+
+**`@PreAuthorize` + URL rules (defense in depth).** Admin endpoints are protected both by
+`/api/admin/**` in `SecurityConfig` and by `@PreAuthorize("hasRole('ADMIN')")` on the controller.
+
+**401 vs 403.** 401 Unauthorized: not authenticated (no or bad token). 403 Forbidden: authenticated but not allowed.
+Also used: 409 Conflict (duplicate email), 423 Locked (too many failed logins).
+
+**Test types used.**
+- *Unit* (`AuthServiceTest`, `LoginAttemptServiceTest`, `StrongPasswordValidatorTest`): Mockito mocks, no Spring, milliseconds.
+- *Slice* (`UserRepositoryTest`, `@DataJpaTest`): only JPA + DB, rolls back after each test.
+- *End-to-end* (`AuthFlowIntegrationTest`, `@SpringBootTest` + MockMvc): everything incl. security; commits, so it cleans up before *and* after each test.
+- *Parameterized* (`@ParameterizedTest @ValueSource`): one test, many inputs.
+
+### Problems we hit in phase 2
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| IntelliJ "Start Failed … DirectoryLock" | IntelliJ's `.port` socket file can't be deleted on this Windows build, so every restart was blocked | Start IntelliJ via `D:\DevTools\IntelliJ-launcher\Start-IntelliJ.ps1` (Desktop shortcut "IntelliJ (Expense Tracker)") |
+| "release version 5 not supported" | IntelliJ CE 2025.2 can't import with the project's Maven Wrapper (3.10.1) → no libraries, Java 1.5 fallback | IntelliJ setting: Maven home = `D:\DevTools\Maven\apache-maven-3.9.16` |
+| "Cannot resolve method getFullName" | IntelliJ CE 2025.2 ships without the Lombok plugin | Installed the Lombok plugin |
+| "package … does not exist" though the file exists | IntelliJ's incremental build remembered old failed builds | Build → Rebuild Project |
+| `UserRepositoryTest` failed after adding integration tests | Integration test left rows in the test DB | Clean up in `@BeforeEach` **and** `@AfterEach` |
+| Signup with `"  Ana@x.com "` rejected | `@Email` validation runs before the service trims | Expected behaviour; the service still lowercases and trims valid emails |
+
+### Interview questions
+
+1. Explain the difference between authentication and authorization, and between 401 and 403.
+2. Walk through what happens when a request with `Authorization: Bearer …` reaches the app.
+3. What's inside a JWT? Is it encrypted? What can and can't you put in it?
+4. Why use a short-lived access token plus a refresh token? Where should each be stored in a browser?
+5. What do HttpOnly, Secure and SameSite do? Which attacks do they stop?
+6. When do you need CSRF protection, and why could we disable it here?
+7. Why BCrypt for passwords? What is a salt? Why not SHA-256?
+8. What is refresh-token rotation and how does reuse detection work?
+9. How would you log a user out of all devices with stateless JWTs?
+10. How does Spring's `@EventListener` work? Sync or async? How do transactions interact with it?
+11. What does `@Transactional(noRollbackFor = …)` do? Why does self-invocation bypass `@Transactional`?
+12. `@PreAuthorize` vs URL-based rules: when do you use which?
+13. How do you prevent brute-force login attempts? What is user enumeration?
+14. `@Value` vs `@ConfigurationProperties`?
+15. Unit vs slice vs integration tests: give an example of each from this project.
