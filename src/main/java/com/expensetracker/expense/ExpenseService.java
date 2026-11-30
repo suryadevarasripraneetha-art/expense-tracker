@@ -1,5 +1,6 @@
 package com.expensetracker.expense;
 
+import com.expensetracker.budget.BudgetService;
 import com.expensetracker.category.Category;
 import com.expensetracker.category.CategoryService;
 import com.expensetracker.common.DateRanges;
@@ -10,6 +11,7 @@ import com.expensetracker.common.web.PageResponse;
 import com.expensetracker.common.web.SortValidator;
 import com.expensetracker.expense.dto.ExpenseRequest;
 import com.expensetracker.expense.dto.ExpenseResponse;
+import com.expensetracker.expense.dto.ExpenseSavedResponse;
 import com.expensetracker.user.UserRepository;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -26,12 +28,14 @@ public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
     private final CategoryService categoryService;
+    private final BudgetService budgetService;
     private final UserRepository userRepository;
 
     public ExpenseService(ExpenseRepository expenseRepository, CategoryService categoryService,
-                          UserRepository userRepository) {
+                          BudgetService budgetService, UserRepository userRepository) {
         this.expenseRepository = expenseRepository;
         this.categoryService = categoryService;
+        this.budgetService = budgetService;
         this.userRepository = userRepository;
     }
 
@@ -52,23 +56,28 @@ public class ExpenseService {
         return ExpenseResponse.from(owned(userId, id));
     }
 
+    /**
+     * Saves the expense, then checks budgets in the SAME transaction. Hibernate
+     * flushes the new row before running the SUM query (flush mode AUTO), so the
+     * totals already include this expense.
+     */
     @Transactional
-    public Expense create(Long userId, ExpenseRequest request) {
+    public ExpenseSavedResponse create(Long userId, ExpenseRequest request) {
         Category category = categoryService.usableCategory(userId, request.categoryId());
-        Expense expense = new Expense(userRepository.getReferenceById(userId), category, Money.of(request.amount()),
-                request.spentOn(), request.description().trim(), request.paymentMethod());
-        return expenseRepository.save(expense);
+        Expense expense = expenseRepository.save(new Expense(userRepository.getReferenceById(userId), category,
+                Money.of(request.amount()), request.spentOn(), request.description().trim(), request.paymentMethod()));
+        return new ExpenseSavedResponse(ExpenseResponse.from(expense), budgetService.alertsFor(userId, expense));
     }
 
     @Transactional
-    public Expense update(Long userId, Long id, ExpenseRequest request) {
+    public ExpenseSavedResponse update(Long userId, Long id, ExpenseRequest request) {
         Expense expense = owned(userId, id);
         expense.setCategory(categoryService.usableCategory(userId, request.categoryId()));
         expense.setAmount(Money.of(request.amount()));
         expense.setSpentOn(request.spentOn());
         expense.setDescription(request.description().trim());
         expense.setPaymentMethod(request.paymentMethod());
-        return expense;
+        return new ExpenseSavedResponse(ExpenseResponse.from(expense), budgetService.alertsFor(userId, expense));
     }
 
     @Transactional
