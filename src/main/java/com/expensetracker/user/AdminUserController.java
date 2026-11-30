@@ -1,6 +1,7 @@
 package com.expensetracker.user;
 
 import com.expensetracker.common.web.PageResponse;
+import com.expensetracker.security.CurrentUserId;
 import com.expensetracker.user.dto.UpdateUserStatusRequest;
 import com.expensetracker.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,8 +12,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,8 +45,8 @@ public class AdminUserController {
 
     @Operation(summary = "Enable or disable an account", description = "Disabling also logs the user out everywhere.")
     @PatchMapping("/{id}/status")
-    public UserResponse setStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+    public UserResponse setStatus(@CurrentUserId Long adminId, @PathVariable Long id,
                                   @Valid @RequestBody UpdateUserStatusRequest request) {
-        return userService.setEnabled(UserController.userId(jwt), id, request.enabled());
+        return userService.setEnabled(adminId, id, request.enabled());
     }
 }

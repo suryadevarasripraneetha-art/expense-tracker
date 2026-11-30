@@ -1,0 +1,83 @@
+package com.expensetracker.expense;
+
+import com.expensetracker.category.Category;
+import com.expensetracker.category.CategoryService;
+import com.expensetracker.common.DateRanges;
+import com.expensetracker.common.Money;
+import com.expensetracker.common.exception.BusinessException;
+import com.expensetracker.common.exception.ResourceNotFoundException;
+import com.expensetracker.common.web.PageResponse;
+import com.expensetracker.common.web.SortValidator;
+import com.expensetracker.expense.dto.ExpenseRequest;
+import com.expensetracker.expense.dto.ExpenseResponse;
+import com.expensetracker.user.UserRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
+
+@Service
+public class ExpenseService {
+
+    private static final Set<String> SORTABLE = Set.of("spentOn", "amount", "description", "createdAt");
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.desc("spentOn"), Sort.Order.desc("id"));
+
+    private final ExpenseRepository expenseRepository;
+    private final CategoryService categoryService;
+    private final UserRepository userRepository;
+
+    public ExpenseService(ExpenseRepository expenseRepository, CategoryService categoryService,
+                          UserRepository userRepository) {
+        this.expenseRepository = expenseRepository;
+        this.categoryService = categoryService;
+        this.userRepository = userRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ExpenseResponse> search(Long userId, ExpenseFilter filter, Pageable pageable) {
+        DateRanges.requireOrdered(filter.from(), filter.to());
+        if (filter.minAmount() != null && filter.maxAmount() != null
+                && filter.minAmount().compareTo(filter.maxAmount()) > 0) {
+            throw new BusinessException("'minAmount' must not be greater than 'maxAmount'");
+        }
+        Pageable page = SortValidator.allowOnly(pageable, SORTABLE, DEFAULT_SORT);
+        return PageResponse.from(expenseRepository.findAll(ExpenseSpecifications.matching(userId, filter), page),
+                ExpenseResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public ExpenseResponse get(Long userId, Long id) {
+        return ExpenseResponse.from(owned(userId, id));
+    }
+
+    @Transactional
+    public Expense create(Long userId, ExpenseRequest request) {
+        Category category = categoryService.usableCategory(userId, request.categoryId());
+        Expense expense = new Expense(userRepository.getReferenceById(userId), category, Money.of(request.amount()),
+                request.spentOn(), request.description().trim(), request.paymentMethod());
+        return expenseRepository.save(expense);
+    }
+
+    @Transactional
+    public Expense update(Long userId, Long id, ExpenseRequest request) {
+        Expense expense = owned(userId, id);
+        expense.setCategory(categoryService.usableCategory(userId, request.categoryId()));
+        expense.setAmount(Money.of(request.amount()));
+        expense.setSpentOn(request.spentOn());
+        expense.setDescription(request.description().trim());
+        expense.setPaymentMethod(request.paymentMethod());
+        return expense;
+    }
+
+    @Transactional
+    public void delete(Long userId, Long id) {
+        expenseRepository.delete(owned(userId, id));
+    }
+
+    private Expense owned(Long userId, Long id) {
+        return expenseRepository.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Expense", id));
+    }
+}

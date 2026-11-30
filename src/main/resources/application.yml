@@ -51,6 +51,17 @@ spring:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
 
+  # Dates in query parameters use ISO format: ?from=2026-11-01
+  mvc:
+    format:
+      date: iso
+
+  # Paged lists: ?page=0&size=20 (size capped at 100)
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
   # Java 21 virtual threads for request handling.
   threads:
     virtual:
