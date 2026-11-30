@@ -1,5 +1,6 @@
 package com.expensetracker.category;
 
+import com.expensetracker.budget.BudgetRepository;
 import com.expensetracker.category.dto.CategoryRequest;
 import com.expensetracker.category.dto.CategoryResponse;
 import com.expensetracker.common.exception.BusinessException;
@@ -19,12 +20,14 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
+    private final BudgetRepository budgetRepository;
     private final UserRepository userRepository;
 
     public CategoryService(CategoryRepository categoryRepository, ExpenseRepository expenseRepository,
-                           UserRepository userRepository) {
+                           BudgetRepository budgetRepository, UserRepository userRepository) {
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
+        this.budgetRepository = budgetRepository;
         this.userRepository = userRepository;
     }
 
@@ -63,6 +66,11 @@ public class CategoryService {
         if (used > 0) {
             throw new BusinessException(HttpStatus.CONFLICT,
                     "Category is used by " + used + " expense(s). Move or delete them first.");
+        }
+        long budgets = budgetRepository.countByCategoryId(categoryId);
+        if (budgets > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT,
+                    "Category is used by " + budgets + " budget(s). Change or delete them first.");
         }
         categoryRepository.delete(category);
     }
