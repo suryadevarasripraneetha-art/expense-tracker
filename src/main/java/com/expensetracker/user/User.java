@@ -46,6 +46,14 @@ public class User extends BaseEntity {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    /** Set once the user clicks the link in the verification email. */
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
+    /** Preference: send the monthly summary email on the 1st. */
+    @Column(name = "monthly_report_email", nullable = false)
+    private boolean monthlyReportEmail = true;
+
     /** Used when someone signs up. */
     public User(String fullName, String email, String passwordHash) {
         this.fullName = fullName;

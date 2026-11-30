@@ -7,6 +7,7 @@ import com.expensetracker.common.exception.BusinessException;
 import com.expensetracker.common.exception.ResourceNotFoundException;
 import com.expensetracker.config.CacheConfig;
 import com.expensetracker.expense.ExpenseRepository;
+import com.expensetracker.recurring.RecurringExpenseRepository;
 import com.expensetracker.user.UserRepository;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
@@ -23,13 +24,16 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
+    private final RecurringExpenseRepository recurringExpenseRepository;
     private final UserRepository userRepository;
 
     public CategoryService(CategoryRepository categoryRepository, ExpenseRepository expenseRepository,
-                           BudgetRepository budgetRepository, UserRepository userRepository) {
+                           BudgetRepository budgetRepository, RecurringExpenseRepository recurringExpenseRepository,
+                           UserRepository userRepository) {
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
         this.budgetRepository = budgetRepository;
+        this.recurringExpenseRepository = recurringExpenseRepository;
         this.userRepository = userRepository;
     }
 
@@ -74,6 +78,11 @@ public class CategoryService {
         if (budgets > 0) {
             throw new BusinessException(HttpStatus.CONFLICT,
                     "Category is used by " + budgets + " budget(s). Change or delete them first.");
+        }
+        long recurring = recurringExpenseRepository.countByCategoryId(categoryId);
+        if (recurring > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT,
+                    "Category is used by " + recurring + " recurring expense(s). Change or delete them first.");
         }
         categoryRepository.delete(category);
     }

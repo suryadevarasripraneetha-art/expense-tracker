@@ -1,5 +1,6 @@
 package com.expensetracker.security;
 
+import com.expensetracker.audit.AuditService;
 import com.expensetracker.user.User;
 import com.expensetracker.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 class LoginAttemptServiceTest {
 
     @Mock UserRepository userRepository;
+    @Mock AuditService auditService;
 
     LoginAttemptService service;
     User user;
@@ -33,7 +35,7 @@ class LoginAttemptServiceTest {
                 new SecurityProperties.Jwt("unused", "test", Duration.ofMinutes(15)),
                 new SecurityProperties.RefreshToken("refresh_token", false, Duration.ofDays(30), Duration.ofHours(12)),
                 new SecurityProperties.Lockout(3, Duration.ofMinutes(15)));
-        service = new LoginAttemptService(userRepository, properties);
+        service = new LoginAttemptService(userRepository, properties, auditService);
         user = new User("Ana", "ana@example.com", "hash");
         user.setId(7L);
     }

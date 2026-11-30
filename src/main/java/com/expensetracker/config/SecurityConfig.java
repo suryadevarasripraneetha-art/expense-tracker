@@ -47,7 +47,10 @@ public class SecurityConfig {
             "/api/auth/signup",
             "/api/auth/login",
             "/api/auth/refresh",  // authenticated by the refresh-token cookie, not a JWT
-            "/api/auth/logout"    // must work even when the access token has expired
+            "/api/auth/logout",   // must work even when the access token has expired
+            "/api/auth/verify-email",     // clicked from an email: the user may not be logged in
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password"
     };
 
     @Bean

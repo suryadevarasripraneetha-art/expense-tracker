@@ -1,12 +1,17 @@
 package com.expensetracker.user;
 
+import com.expensetracker.audit.AuditAction;
+import com.expensetracker.audit.AuditService;
 import com.expensetracker.auth.RefreshTokenService;
+import com.expensetracker.auth.event.AccountEvents;
 import com.expensetracker.common.exception.BusinessException;
 import com.expensetracker.common.exception.ResourceNotFoundException;
 import com.expensetracker.common.web.PageResponse;
 import com.expensetracker.user.dto.ChangePasswordRequest;
+import com.expensetracker.user.dto.UpdatePreferencesRequest;
 import com.expensetracker.user.dto.UpdateProfileRequest;
 import com.expensetracker.user.dto.UserResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,12 +25,24 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final ApplicationEventPublisher events;
+    private final AuditService auditService;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       RefreshTokenService refreshTokenService) {
+                       RefreshTokenService refreshTokenService, ApplicationEventPublisher events,
+                       AuditService auditService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokenService = refreshTokenService;
+        this.events = events;
+        this.auditService = auditService;
+    }
+
+    @Transactional
+    public UserResponse updatePreferences(Long userId, UpdatePreferencesRequest request) {
+        User user = activeUser(userId);
+        user.setMonthlyReportEmail(request.monthlyReportEmail());
+        return UserResponse.from(user);
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +69,8 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         refreshTokenService.revokeAllForUser(userId);
+        events.publishEvent(new AccountEvents.PasswordChanged(userId)); // security email after commit
+        auditService.record(userId, user.getEmail(), AuditAction.PASSWORD_CHANGED, null);
     }
 
     // ---------- admin ----------
@@ -72,6 +91,8 @@ public class UserService {
         if (!enabled) {
             refreshTokenService.revokeAllForUser(targetUserId);
         }
+        auditService.record(targetUserId, user.getEmail(),
+                enabled ? AuditAction.ACCOUNT_ENABLED : AuditAction.ACCOUNT_DISABLED, "by admin " + adminId);
         return UserResponse.from(user);
     }
 
