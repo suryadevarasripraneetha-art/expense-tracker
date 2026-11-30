@@ -1,6 +1,8 @@
 package com.expensetracker.expense;
 
 import com.expensetracker.budget.BudgetService;
+import com.expensetracker.budget.dto.BudgetAlert;
+import com.expensetracker.budget.event.BudgetAlertsRaised;
 import com.expensetracker.category.Category;
 import com.expensetracker.category.CategoryService;
 import com.expensetracker.common.DateRanges;
@@ -15,11 +17,13 @@ import com.expensetracker.expense.dto.ExpenseSavedResponse;
 import com.expensetracker.user.UserRepository;
 import com.expensetracker.config.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -32,13 +36,15 @@ public class ExpenseService {
     private final CategoryService categoryService;
     private final BudgetService budgetService;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
 
     public ExpenseService(ExpenseRepository expenseRepository, CategoryService categoryService,
-                          BudgetService budgetService, UserRepository userRepository) {
+                          BudgetService budgetService, UserRepository userRepository, ApplicationEventPublisher events) {
         this.expenseRepository = expenseRepository;
         this.categoryService = categoryService;
         this.budgetService = budgetService;
         this.userRepository = userRepository;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -69,7 +75,7 @@ public class ExpenseService {
         Category category = categoryService.usableCategory(userId, request.categoryId());
         Expense expense = expenseRepository.save(new Expense(userRepository.getReferenceById(userId), category,
                 Money.of(request.amount()), request.spentOn(), request.description().trim(), request.paymentMethod()));
-        return new ExpenseSavedResponse(ExpenseResponse.from(expense), budgetService.alertsFor(userId, expense));
+        return withAlerts(userId, expense);
     }
 
     @Transactional
@@ -81,13 +87,22 @@ public class ExpenseService {
         expense.setSpentOn(request.spentOn());
         expense.setDescription(request.description().trim());
         expense.setPaymentMethod(request.paymentMethod());
-        return new ExpenseSavedResponse(ExpenseResponse.from(expense), budgetService.alertsFor(userId, expense));
+        return withAlerts(userId, expense);
     }
 
     @Transactional
     @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public void delete(Long userId, Long id) {
         expenseRepository.delete(owned(userId, id));
+    }
+
+    /** Budget check + event for notifications/emails (handled after commit, in the background). */
+    private ExpenseSavedResponse withAlerts(Long userId, Expense expense) {
+        List<BudgetAlert> alerts = budgetService.alertsFor(userId, expense);
+        if (!alerts.isEmpty()) {
+            events.publishEvent(new BudgetAlertsRaised(userId, alerts));
+        }
+        return new ExpenseSavedResponse(ExpenseResponse.from(expense), alerts);
     }
 
     private Expense owned(Long userId, Long id) {
