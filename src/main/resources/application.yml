@@ -56,11 +56,14 @@ spring:
     format:
       date: iso
 
-  # Paged lists: ?page=0&size=20 (size capped at 100)
   data:
+    # Paged lists: ?page=0&size=20 (size capped at 100)
     web:
       pageable:
         max-page-size: 100
+    mongodb:
+      # Create the indexes declared with @Indexed / @CompoundIndex on startup (incl. TTL indexes).
+      auto-index-creation: true
 
   # Java 21 virtual threads for request handling.
   threads:
@@ -81,8 +84,8 @@ management:
       show-details: never
   health:
     mail:
-      # Mailpit is only needed from phase 6 (emails). Until then, don't let a
-      # stopped mail server mark the whole app as DOWN.
+      # Mailpit is optional for local development: emails that can't be sent are
+      # logged, and a stopped mail server shouldn't mark the whole app as DOWN.
       enabled: false
 
 # ---------- App-specific settings (bound to typed classes) ----------
@@ -102,6 +105,19 @@ app:
     lockout:
       max-attempts: 5
       duration: 15m
+  # Emails (sent through Mailpit locally: http://localhost:8025 shows them).
+  mail:
+    from: "Expense Tracker <no-reply@expensetracker.local>"
+    # Links in emails point here (the frontend pages arrive in phase 7).
+    link-base-url: ${APP_BASE_URL:http://localhost:8080}
+  # Lifetimes of single-use email tokens.
+  tokens:
+    verify-email-ttl: 24h
+    reset-password-ttl: 30m
+  # Scheduled jobs (cron: second minute hour day-of-month month day-of-week). "-" disables a job.
+  jobs:
+    recurring-expenses-cron: "0 5 0 * * *"   # every day at 00:05
+    monthly-report-cron: "0 0 8 1 * *"       # 08:00 on the 1st of every month
   # First admin account, created at startup if it doesn't exist (values from .env).
   admin:
     name: ${ADMIN_NAME:Administrator}
