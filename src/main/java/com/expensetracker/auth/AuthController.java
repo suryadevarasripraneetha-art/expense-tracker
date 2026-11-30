@@ -3,6 +3,7 @@ package com.expensetracker.auth;
 import com.expensetracker.auth.dto.AuthResponse;
 import com.expensetracker.auth.dto.LoginRequest;
 import com.expensetracker.auth.dto.SignupRequest;
+import com.expensetracker.security.CurrentUserId;
 import com.expensetracker.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -12,8 +13,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -68,8 +67,8 @@ public class AuthController {
     @Operation(summary = "Log out on all devices")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/logout-all")
-    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal Jwt jwt) {
-        authService.logoutEverywhere(Long.valueOf(jwt.getSubject()));
+    public ResponseEntity<Void> logoutAll(@CurrentUserId Long userId) {
+        authService.logoutEverywhere(userId);
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, cookies.clear().toString())
                 .build();
