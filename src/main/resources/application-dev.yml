@@ -1,0 +1,15 @@
+# Local development profile (active by default).
+spring:
+  jpa:
+    show-sql: false
+
+management:
+  endpoint:
+    health:
+      # Show DB / Mongo status on /actuator/health while developing.
+      show-details: always
+
+logging:
+  level:
+    com.expensetracker: DEBUG
+    org.springframework.security: INFO
