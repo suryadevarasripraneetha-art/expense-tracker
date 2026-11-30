@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,11 +33,17 @@ public abstract class IntegrationTestSupport {
     @Autowired protected MockMvcTester mvc;
     @Autowired protected JdbcTemplate jdbc;
 
-    /** Deleting users cascades (ON DELETE CASCADE) to their tokens, categories, incomes, expenses... */
+    @Autowired protected CacheManager cacheManager;
+
+    /**
+     * Deleting users cascades (ON DELETE CASCADE) to their tokens, categories, incomes, expenses...
+     * Caches are cleared too: a raw SQL delete bypasses the services' @CacheEvict.
+     */
     @BeforeEach
     @AfterEach
     void cleanDatabase() {
         jdbc.update("delete from users where email <> 'admin@test.local'");
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
     }
 
     /** Signs up + logs in, returns the "Bearer ..." header value. */

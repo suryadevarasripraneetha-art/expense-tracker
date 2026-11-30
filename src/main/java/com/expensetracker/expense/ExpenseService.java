@@ -13,6 +13,8 @@ import com.expensetracker.expense.dto.ExpenseRequest;
 import com.expensetracker.expense.dto.ExpenseResponse;
 import com.expensetracker.expense.dto.ExpenseSavedResponse;
 import com.expensetracker.user.UserRepository;
+import com.expensetracker.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,7 @@ public class ExpenseService {
      * totals already include this expense.
      */
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public ExpenseSavedResponse create(Long userId, ExpenseRequest request) {
         Category category = categoryService.usableCategory(userId, request.categoryId());
         Expense expense = expenseRepository.save(new Expense(userRepository.getReferenceById(userId), category,
@@ -70,6 +73,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public ExpenseSavedResponse update(Long userId, Long id, ExpenseRequest request) {
         Expense expense = owned(userId, id);
         expense.setCategory(categoryService.usableCategory(userId, request.categoryId()));
@@ -81,6 +85,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // totals changed
     public void delete(Long userId, Long id) {
         expenseRepository.delete(owned(userId, id));
     }

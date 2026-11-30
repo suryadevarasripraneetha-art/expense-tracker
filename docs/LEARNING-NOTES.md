@@ -470,3 +470,88 @@ In phase 6 the same moment will also publish an event so notifications/emails ha
 6. When should a side effect be a synchronous call vs an application event?
 7. Why inject a `Clock` instead of calling `LocalDate.now()`?
 8. `join fetch` vs `left join fetch`: what's the difference in the result?
+
+---
+
+## Phase 5 – Savings goals and analysis
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Database | `V7__create_savings_goals.sql` | Goals with target, saved amount, optional deadline |
+| Savings goals | `savings/*` | CRUD, deposits/withdrawals, progress %, monthly amount needed, overdue flag |
+| Aggregate queries | `ExpenseRepository` / `IncomeRepository` + `common/DailyTotal`, `expense/CategoryTotal` | SUM / COUNT / GROUP BY done by PostgreSQL |
+| Analysis | `analysis/AnalysisService`, `Granularity`, `dto/*` | Summary, by-category, trend (DAY/WEEK/MONTH) |
+| Monthly report | `analysis/MonthlyReportService` | Summary vs previous month, categories, weekly trend, budgets, goals, highlights |
+| Caching | `config/CacheConfig`, `@Cacheable` / `@CacheEvict` | Reports cached; cleared on every income/expense/category change |
+| Tests | `AnalysisIntegrationTest` (8), `SavingsGoalIntegrationTest` (4) | Hand-calculated expected numbers |
+
+### Endpoints
+
+| Method | URL | Notes |
+|---|---|---|
+| GET / POST | `/api/savings-goals` | List with progress / create |
+| GET / PUT / DELETE | `/api/savings-goals/{id}` | |
+| POST | `/api/savings-goals/{id}/contributions` | `{"amount": 5000}` deposit, `{"amount": -2000}` withdraw |
+| GET | `/api/analysis/summary?from=&to=` | Default: this month. Compared with the equally long period before |
+| GET | `/api/analysis/by-category?from=&to=` | Biggest first, % of spending |
+| GET | `/api/analysis/trend?from=&to=&granularity=WEEK` | DAY (max 366 days), WEEK, MONTH; empty buckets = 0 |
+| GET | `/api/analysis/monthly-report?month=2026-11` | Everything for one month + highlights |
+
+### Try it in Swagger
+1. Add a few incomes and expenses across two months.
+2. **Analysis → summary** with `from`/`to` → income, expenses, savings rate, top categories, % change.
+3. **trend** with `granularity=WEEK` and `MONTH` → chart data (phase 7 draws it with Chart.js).
+4. **monthly-report** with `month=2026-11` → read the `highlights`.
+5. **Savings goals → POST** `{"name": "Emergency fund", "targetAmount": 100000, "targetDate": "2027-12-31"}`,
+   then a contribution → see `progressPercent` and `monthlyNeeded`.
+
+### Concepts
+
+**Let the database aggregate.** `SUM`, `COUNT`, `GROUP BY` run in PostgreSQL, which returns one row per day/category
+instead of every expense. Much less data over the wire, and it uses the `(user_id, spent_on)` index.
+
+**DTO projections (JPQL constructor expressions).** `select new com.expensetracker.common.DailyTotal(e.spentOn, sum(e.amount))`
+creates records directly from query results: no entities, no dirty checking, no lazy-loading surprises.
+
+**`coalesce(sum(...), 0)`.** SUM over zero rows is NULL in SQL, not 0.
+
+**Gap filling for charts.** The database only returns days that have data. Java walks every bucket
+(day/week/month) and fills missing ones with 0, so a chart doesn't silently skip a week. `TreeMap.subMap(start, end)`
+sums a bucket without scanning all days.
+
+**Comparisons and percentages.** Change % = (current − previous) / previous × 100, `null` when previous is 0
+(dividing by zero has no meaning; "infinite % increase" isn't useful). Savings rate is `null` without income.
+
+**Spring Cache abstraction.** `@Cacheable(cacheNames = "analysis", key = "{'summary', #userId, #range, #previous}")`:
+the first call runs the queries, later identical calls return the stored result. `@CacheEvict(allEntries = true)` on
+every write clears it. The default provider is an in-memory map; Redis/Caffeine can be plugged in without code changes.
+Keys must include the user id, or users would see each other's numbers.
+
+**Cache trade-offs.** `allEntries = true` is simple but clears every user's entries on any change. Per-user eviction
+or a short TTL (Caffeine) scale better. Cached values must be immutable (records + `toList()`) so nobody changes a shared result.
+
+**Self-invocation (again).** `MonthlyReportService` is a separate bean. If it were a method in `AnalysisService`
+calling `this.summary(...)`, the call wouldn't pass through the proxy and the cache would be skipped.
+
+**Derived query methods.** `findByUserIdOrderByTargetDateAscNameAsc`: Spring Data builds the query from the method name.
+
+**Consistent money scale.** Every amount leaves the API with 2 decimals (`Money.of`). A test caught `0` instead of `0.00`.
+
+### Problems we hit in phase 5
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Completed goal returned `"remaining": 0` instead of `0.00` | `BigDecimal.ZERO` has scale 0 | Wrap in `Money.of(...)` so all money has 2 decimals |
+
+### Interview questions
+
+1. Why aggregate in SQL instead of loading all rows into Java?
+2. What is a JPQL constructor expression? When would you use an interface projection instead?
+3. What does `SUM` return for zero rows, and how do you handle it?
+4. How would you produce a weekly chart that includes weeks with no data?
+5. How does `@Cacheable` decide whether to use the cache? What must the key contain here?
+6. What are the risks of caching (stale data, memory, multi-instance deployments)? How do Redis or a TTL help?
+7. Why didn't we put the monthly report method inside `AnalysisService`?
+8. How do you compute "amount needed per month to reach a goal by a date"? What edge cases exist?

@@ -5,8 +5,10 @@ import com.expensetracker.category.dto.CategoryRequest;
 import com.expensetracker.category.dto.CategoryResponse;
 import com.expensetracker.common.exception.BusinessException;
 import com.expensetracker.common.exception.ResourceNotFoundException;
+import com.expensetracker.config.CacheConfig;
 import com.expensetracker.expense.ExpenseRepository;
 import com.expensetracker.user.UserRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,7 @@ public class CategoryService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.ANALYSIS_CACHE, allEntries = true) // cached reports show category names
     public CategoryResponse update(Long userId, Long categoryId, CategoryRequest request) {
         Category category = ownCategory(userId, categoryId);
         String name = request.name().trim();

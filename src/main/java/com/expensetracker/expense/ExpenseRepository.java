@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import com.expensetracker.common.DailyTotal;
+
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -46,4 +49,26 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long>, JpaSpec
             """)
     BigDecimal sumInCategoryBetween(@Param("userId") Long userId, @Param("categoryId") Long categoryId,
                                     @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("select count(e) from Expense e where e.user.id = :userId and e.spentOn between :from and :to")
+    long countBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** Totals per day; the database does the adding up, Java only receives one row per day. */
+    @Query("""
+            select new com.expensetracker.common.DailyTotal(e.spentOn, sum(e.amount))
+              from Expense e
+             where e.user.id = :userId and e.spentOn between :from and :to
+             group by e.spentOn
+             order by e.spentOn
+            """)
+    List<DailyTotal> dailyTotals(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("""
+            select new com.expensetracker.expense.CategoryTotal(c.id, c.name, c.color, sum(e.amount), count(e))
+              from Expense e join e.category c
+             where e.user.id = :userId and e.spentOn between :from and :to
+             group by c.id, c.name, c.color
+             order by sum(e.amount) desc
+            """)
+    List<CategoryTotal> categoryTotals(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 }
