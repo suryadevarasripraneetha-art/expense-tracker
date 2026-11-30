@@ -389,3 +389,84 @@ Alternative: copy the defaults for each user at signup (more rows, but users cou
 8. What does `getReferenceById` return, and when is it useful?
 9. Why put CHECK constraints in the database if Java already validates?
 10. How do `%` and `_` behave in SQL LIKE, and how do you search for them literally?
+
+---
+
+## Phase 4 – Budgets and "Expenditure exceeded" alerts
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Database | `V6__create_budgets.sql` | Budgets with CHECK constraints (incl. a cross-column rule for CUSTOM dates) |
+| Periods | `budget/BudgetPeriod`, `common/DateRange` | WEEKLY (Mon–Sun), MONTHLY (calendar month), CUSTOM (start–end) |
+| Budgets API | `budget/BudgetController`, `BudgetService`, `dto/*` | CRUD + `/api/budgets/status` |
+| Alerts | `BudgetService.alertsFor`, `dto/BudgetAlert`, `expense/dto/ExpenseSavedResponse` | Saving an expense returns `{expense, alerts}` |
+| Time | `config/ClockConfig` | Injectable `Clock` for "today" |
+| Tests | `BudgetPeriodTest` (unit, 14), `BudgetIntegrationTest` (8) | Period maths, alert levels, full API flows |
+
+### How the alert works
+
+```
+POST /api/expenses  {amount: 1000, categoryId: Food, spentOn: 2026-11-20}
+  1. save expense                                 (transaction starts)
+  2. for each ACTIVE budget that covers this date + category:
+       window = period.rangeFor(2026-11-20)  ->  01 Nov .. 30 Nov
+       spent  = SUM(expenses in window [in category])   <- includes the new one (auto-flush)
+       level  = spent > limit ? EXCEEDED : spent >= limit * threshold% ? WARNING : OK
+  3. return { "expense": {...}, "alerts": [ only WARNING / EXCEEDED ] }   (commit)
+
+  "Expenditure exceeded! 'Food budget' limit is 5,000.00 for 01 Nov 2026 – 30 Nov 2026,
+   and you've spent 5,100.00 (102.0%)."
+```
+
+### Try it in Swagger
+1. **Budgets → POST** `{"name": "Food budget", "amount": 5000, "categoryId": 1, "period": "MONTHLY"}`
+2. **Expenses → POST** a 4,500 Food expense → `alerts[0].level = "WARNING"`
+3. Another 1,000 → `"EXCEEDED"` with the message above
+4. **Budgets → GET /status** (optionally `?date=2026-11-15`) → spent / remaining / percent per budget
+5. Try a CUSTOM budget: `"period": "CUSTOM", "startDate": "2026-12-20", "endDate": "2027-01-05"`
+
+### Concepts
+
+**Enum with behaviour (strategy pattern).** Each `BudgetPeriod` constant overrides `rangeFor(...)`.
+Adding a new period means adding one constant, not hunting down `if/switch` chains.
+
+**`java.time` adjusters.** `previousOrSame(MONDAY)`, `lastDayOfMonth()` handle weeks across years and
+28/29/30/31-day months (leap years included) correctly. Never do date maths by hand.
+
+**Cross-field validation.** `@AssertTrue boolean isPeriodDatesValid()` in the request record checks rules that
+involve several fields (CUSTOM needs start ≤ end). The database has the same rule as a CHECK constraint.
+
+**Same-transaction read-your-writes.** The SUM query runs in the transaction that saved the expense.
+Hibernate's flush mode AUTO writes pending changes before a query that touches the same table, so totals include it.
+
+**Comparing exact amounts, not rounded percentages.** A unit test caught that 799.99 of 1,000 (79.999%) displays as
+"80.0%". Decisions use `spent >= limit × threshold / 100` with BigDecimal; rounding is only for display.
+
+**Synchronous result vs events.** The alert must be in the HTTP response (for the popup), so it's a direct call.
+In phase 6 the same moment will also publish an event so notifications/emails happen without slowing the response.
+
+**Injectable `Clock`.** `LocalDate.now(clock)` instead of `LocalDate.now()`: tests can control "today".
+
+**Parameterized tests with `@CsvSource`.** One test method, many rows of input/expected output: perfect for edge cases
+(Sunday vs Monday, leap years, exactly at the threshold, one cent over the limit).
+
+**`left join fetch`.** Overall budgets have no category; an inner `join fetch` would silently drop them.
+
+### Problems we hit in phase 4
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Unit test: 799.99 of 1,000 gave WARNING at an 80% threshold | Level was decided on the percentage *rounded* to one decimal (80.0) | Compare exact BigDecimal amounts; round only for display |
+
+### Interview questions
+
+1. How would you model "weekly / monthly / custom" periods? Why an enum with methods instead of `switch`?
+2. How do you find the Monday of the week containing a date in Java? The last day of a month?
+3. How do you validate rules that span multiple fields of a request?
+4. Why is the new expense included in the SUM even though the transaction hasn't committed yet?
+5. Why must money comparisons use exact values rather than rounded percentages?
+6. When should a side effect be a synchronous call vs an application event?
+7. Why inject a `Clock` instead of calling `LocalDate.now()`?
+8. `join fetch` vs `left join fetch`: what's the difference in the result?
