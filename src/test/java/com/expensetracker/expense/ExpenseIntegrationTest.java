@@ -96,8 +96,9 @@ class ExpenseIntegrationTest extends IntegrationTestSupport {
                 .formatted(travel));
 
         assertThat(updated).hasStatusOk();
-        assertThat(updated).bodyJson().extractingPath("$.categoryName").isEqualTo("Travel");
-        assertThat(updated).bodyJson().extractingPath("$.paymentMethod").isEqualTo("CARD");
+        assertThat(updated).bodyJson().extractingPath("$.expense.categoryName").isEqualTo("Travel");
+        assertThat(updated).bodyJson().extractingPath("$.expense.paymentMethod").isEqualTo("CARD");
+        assertThat(updated).bodyJson().extractingPath("$.alerts").asArray().isEmpty();
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.expensetracker.expense;
 import com.expensetracker.common.web.PageResponse;
 import com.expensetracker.expense.dto.ExpenseRequest;
 import com.expensetracker.expense.dto.ExpenseResponse;
+import com.expensetracker.expense.dto.ExpenseSavedResponse;
 import com.expensetracker.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,16 +50,17 @@ public class ExpenseController {
         return expenseService.get(userId, id);
     }
 
-    @Operation(summary = "Record an expense")
+    @Operation(summary = "Record an expense",
+            description = "Response contains the expense and 'alerts' for budgets now at WARNING or EXCEEDED.")
     @PostMapping
-    public ResponseEntity<ExpenseResponse> create(@CurrentUserId Long userId, @Valid @RequestBody ExpenseRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ExpenseResponse.from(expenseService.create(userId, request)));
+    public ResponseEntity<ExpenseSavedResponse> create(@CurrentUserId Long userId, @Valid @RequestBody ExpenseRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(expenseService.create(userId, request));
     }
 
-    @Operation(summary = "Change an expense")
+    @Operation(summary = "Change an expense", description = "Also returns budget alerts.")
     @PutMapping("/{id}")
-    public ExpenseResponse update(@CurrentUserId Long userId, @PathVariable Long id, @Valid @RequestBody ExpenseRequest request) {
-        return ExpenseResponse.from(expenseService.update(userId, id, request));
+    public ExpenseSavedResponse update(@CurrentUserId Long userId, @PathVariable Long id, @Valid @RequestBody ExpenseRequest request) {
+        return expenseService.update(userId, id, request);
     }
 
     @Operation(summary = "Delete an expense")

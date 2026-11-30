@@ -101,8 +101,8 @@ public abstract class IntegrationTestSupport {
         return expenseIdFrom(result);
     }
 
-    /** Overridden in phase 4, where the create response wraps the expense. */
+    /** The create response is {"expense": {...}, "alerts": [...]}. */
     protected long expenseIdFrom(MvcTestResult created) {
-        return id(created);
+        return ((Number) read(created, "$.expense.id")).longValue();
     }
 }
