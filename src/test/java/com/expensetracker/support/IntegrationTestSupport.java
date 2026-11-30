@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,24 +29,47 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestMailConfig.class)
 public abstract class IntegrationTestSupport {
 
     protected static final String PASSWORD = "Secret123";
+    protected static final String ADMIN_EMAIL = "admin@test.local";     // from application-test.yml
+    protected static final String ADMIN_PASSWORD = "TestAdmin123";
 
     @Autowired protected MockMvcTester mvc;
     @Autowired protected JdbcTemplate jdbc;
-
     @Autowired protected CacheManager cacheManager;
+    @Autowired protected MongoTemplate mongo;
+    @Autowired protected TestMailbox mailbox;
 
     /**
      * Deleting users cascades (ON DELETE CASCADE) to their tokens, categories, incomes, expenses...
      * Caches are cleared too: a raw SQL delete bypasses the services' @CacheEvict.
+     * MongoDB collections and the fake mailbox are emptied as well.
      */
     @BeforeEach
     @AfterEach
     void cleanDatabase() {
         jdbc.update("delete from users where email <> 'admin@test.local'");
         cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
+        for (String collection : List.of("notifications", "audit_events", "monthly_reports")) {
+            mongo.remove(new Query(), collection);
+        }
+        mailbox.clear();
+    }
+
+    protected String adminToken() {
+        return login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    }
+
+    protected String login(String email, String password) {
+        MvcTestResult login = mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email": "%s", "password": "%s", "rememberMe": false}
+                        """.formatted(email, password))
+                .exchange();
+        assertThat(login).hasStatusOk();
+        return "Bearer " + read(login, "$.accessToken");
     }
 
     /** Signs up + logs in, returns the "Bearer ..." header value. */

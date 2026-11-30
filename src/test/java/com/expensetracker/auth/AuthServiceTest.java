@@ -1,7 +1,9 @@
 package com.expensetracker.auth;
 
+import com.expensetracker.audit.AuditService;
 import com.expensetracker.auth.dto.LoginRequest;
 import com.expensetracker.auth.dto.SignupRequest;
+import com.expensetracker.auth.event.AccountEvents;
 import com.expensetracker.common.exception.BusinessException;
 import com.expensetracker.security.TokenService;
 import com.expensetracker.user.Role;
@@ -14,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -40,6 +43,9 @@ class AuthServiceTest {
     @Mock AuthenticationManager authenticationManager;
     @Mock TokenService tokenService;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock UserTokenService userTokenService;
+    @Mock ApplicationEventPublisher events;
+    @Mock AuditService auditService;
 
     @InjectMocks AuthService authService; // built with the mocks above
 
@@ -57,6 +63,7 @@ class AuthServiceTest {
         assertThat(saved.getValue().getFullName()).isEqualTo("Ana Silva");
         assertThat(saved.getValue().getPasswordHash()).isEqualTo("{bcrypt}hashed"); // never the plain password
         assertThat(response.role()).isEqualTo(Role.USER);
+        verify(events).publishEvent(any(AccountEvents.VerificationEmailRequested.class)); // email is sent after commit
     }
 
     @Test
