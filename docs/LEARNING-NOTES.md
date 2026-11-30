@@ -295,3 +295,97 @@ Also used: 409 Conflict (duplicate email), 423 Locked (too many failed logins).
 13. How do you prevent brute-force login attempts? What is user enumeration?
 14. `@Value` vs `@ConfigurationProperties`?
 15. Unit vs slice vs integration tests: give an example of each from this project.
+
+---
+
+## Phase 3 – Income, categories, expenses
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Database | `V3__create_categories.sql`, `V4__create_incomes.sql`, `V5__create_expenses.sql` | Tables, CHECK constraints, indexes, 10 seeded default categories |
+| Categories | `category/*` | Defaults (read-only, shared) + your own custom categories |
+| Income | `income/*` | Record salary and other income; list with date filter + paging |
+| Expenses | `expense/*` | Record spending; search with any combination of filters |
+| Helpers | `security/CurrentUserId`, `common/Money`, `common/DateRanges`, `common/web/SortValidator` | Logged-in user id, money rounding/formatting, date defaults, safe sorting |
+| Tests | `support/IntegrationTestSupport` + 3 integration test classes (16 tests) | Shared signup/login/cleanup helpers |
+
+### Endpoints
+
+| Method | URL | Notes |
+|---|---|---|
+| GET / POST | `/api/categories` | List defaults + mine / create mine |
+| PUT / DELETE | `/api/categories/{id}` | Only my own; 403 for defaults; 409 if expenses use it |
+| GET / POST | `/api/incomes` | `?from=&to=&page=&size=&sort=amount,desc` |
+| GET / PUT / DELETE | `/api/incomes/{id}` | |
+| GET / POST | `/api/expenses` | `?from=&to=&categoryId=&minAmount=&maxAmount=&paymentMethod=&q=` + paging |
+| GET / PUT / DELETE | `/api/expenses/{id}` | |
+
+### Try it in Swagger
+1. Log in, **Authorize** with the token.
+2. **Categories → GET** — note the id of "Food & Dining".
+3. **Income → POST** `{"amount": 60000, "source": "Salary", "receivedOn": "2026-11-01"}`
+4. **Expenses → POST** a few expenses with different categories, dates and amounts.
+5. **Expenses → GET** with filters, e.g. `categoryId=1`, `from=2026-11-01`, `q=dinner`, `sort=amount,desc`.
+
+### Concepts
+
+**BigDecimal for money, never double.** `0.1 + 0.2` in double is `0.30000000000000004`. BigDecimal is exact.
+Database type `NUMERIC(12,2)`; validation `@DecimalMin("0.01") @Digits(integer = 10, fraction = 2)`.
+
+**`LocalDate` vs `Instant`.** An expense happens on a *calendar date* (no time zone) → `LocalDate` / SQL `DATE`.
+"When was this row created" is an exact moment → `Instant` / `TIMESTAMPTZ`.
+
+**Ownership checks (authorization on data).** Every query includes the user: `findByIdAndUserId(id, userId)`.
+Someone else's id returns **404, not 403**, so attackers can't even learn that the record exists.
+This prevents IDOR (Insecure Direct Object Reference), one of the most common API vulnerabilities.
+
+**`@CurrentUserId` (meta-annotation).** A custom annotation carrying `@AuthenticationPrincipal(expression = …)`.
+Spring Security finds it on the parameter and evaluates the SpEL against the JWT → the user id. One line, no duplication.
+
+**JPA Specifications (dynamic queries).** Each filter is a small reusable predicate; only the filters the user sent
+are combined with `Specification.allOf(...)`. Alternative approaches: Querydsl, Criteria API by hand, or many
+`findByXAndY` methods (explodes combinatorially).
+
+**N+1 problem and `@EntityGraph`.** Listing 20 expenses and reading each `getCategory().getName()` would run
+1 + 20 queries with lazy loading. `@EntityGraph(attributePaths = "category")` fetches them with a JOIN in one query.
+
+**`getReferenceById`.** Returns a lazy proxy with just the id, so linking an expense to its user needs no SELECT.
+
+**Pagination.** `Pageable` from `?page=0&size=20&sort=amount,desc` → SQL `LIMIT/OFFSET` + a `COUNT(*)` query.
+We return our own `PageResponse` (stable JSON) and cap `size` at 100. Sort fields are whitelisted:
+an unknown field would otherwise cause a 500, and sorting by hidden columns can leak information.
+
+**SQL LIKE escaping.** In `LIKE`, `%` and `_` are wildcards. User text is escaped so searching for "50%"
+finds the literal text. Still a bound parameter → no SQL injection.
+
+**Database constraints as the last line of defence.** `CHECK (amount > 0)`, a CHECK on payment methods,
+foreign keys (`category_id` has no cascade, so a used category can't disappear), and a unique index
+`(COALESCE(user_id, 0), LOWER(name))` (one name per owner, case-insensitive, with NULL owners treated as one).
+
+**`ON DELETE CASCADE`.** Deleting a user deletes their categories, incomes and expenses in the database.
+Tests rely on this for cleanup.
+
+**Shared defaults vs per-user copies.** Default categories are rows with `user_id NULL` that everyone can read.
+Alternative: copy the defaults for each user at signup (more rows, but users could then rename them).
+
+### Problems we hit in phase 3
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Search for `50%` found nothing in a test | MockMvc encoded the hand-written `%25` a second time | Pass values as URI template variables: `uri("/api/expenses?q={q}", "50%")` |
+| `"a_p"` test expected 0 results but got 1 | Test data mistake: "Pizz**a_p**arty" really contains it | Used `"ta_i"`, which matches "taxi" only if `_` were a wildcard |
+
+### Interview questions
+
+1. Why is BigDecimal used for money? How do you compare two BigDecimals (`equals` vs `compareTo`)?
+2. `LocalDate`, `LocalDateTime`, `Instant`: when do you use each?
+3. What is IDOR, and how does this project prevent it? Why 404 instead of 403?
+4. What is the N+1 select problem? Name two ways to fix it.
+5. How do JPA Specifications work? When would you choose them over derived query methods?
+6. How does Spring Data pagination work in SQL? What's the problem with large OFFSETs?
+7. Why whitelist sort fields?
+8. What does `getReferenceById` return, and when is it useful?
+9. Why put CHECK constraints in the database if Java already validates?
+10. How do `%` and `_` behave in SQL LIKE, and how do you search for them literally?
