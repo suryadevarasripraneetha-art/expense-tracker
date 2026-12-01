@@ -50,6 +50,10 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long>, JpaSpec
     BigDecimal sumInCategoryBetween(@Param("userId") Long userId, @Param("categoryId") Long categoryId,
                                     @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    /** All users together (admin statistics). */
+    @Query("select coalesce(sum(e.amount), 0) from Expense e where e.spentOn between :from and :to")
+    BigDecimal sumAllBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
     @Query("select count(e) from Expense e where e.user.id = :userId and e.spentOn between :from and :to")
     long countBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
