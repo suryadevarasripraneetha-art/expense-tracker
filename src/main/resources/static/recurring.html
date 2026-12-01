@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recurring expenses · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/recurring.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head">
+      <div><h1>Recurring expenses</h1><div class="muted">Rent, subscriptions… added automatically on their due date (checked every night)</div></div>
+      <button class="btn primary" id="add-recurring" type="button">+ New recurring expense</button>
+    </div>
+    <section class="card">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Description</th><th>Category</th><th>Repeats</th><th>Next</th><th class="right">Amount</th><th></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+      </table></div>
+      <p class="muted small">Dates before today aren't added automatically. If something is due today, it's added as soon as you save it.</p>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>

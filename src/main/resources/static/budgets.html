@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budgets · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/budgets.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head">
+      <div><h1>Budgets</h1><div class="muted">Spending limits: you get a warning near the limit and a popup when you go over</div></div>
+      <button class="btn primary" id="add-budget" type="button">+ New budget</button>
+    </div>
+    <section class="card">
+      <div class="page-head">
+        <h2>Status</h2>
+        <div class="field"><label for="status-date">As of</label><input id="status-date" type="date"></div>
+      </div>
+      <div id="statuses"><p class="muted">Loading…</p></div>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>
