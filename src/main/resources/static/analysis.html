@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analysis · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script type="module" src="/js/pages/analysis.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head">
+      <div><h1>Monthly report</h1><div class="muted" id="report-title"></div></div>
+      <div class="field"><label for="month">Month</label><input id="month" type="month"></div>
+    </div>
+
+    <section class="grid grid-4" aria-label="Month totals">
+      <div class="card stat"><div class="label">Income</div><div class="value" id="s-income">–</div><div class="hint" id="s-income-change"></div></div>
+      <div class="card stat"><div class="label">Expenses</div><div class="value" id="s-expenses">–</div><div class="hint" id="s-expenses-change"></div></div>
+      <div class="card stat"><div class="label">Net savings</div><div class="value" id="s-net">–</div></div>
+      <div class="card stat"><div class="label">Savings rate</div><div class="value" id="s-rate">–</div><div class="hint" id="s-daily"></div></div>
+    </section>
+
+    <section class="card section">
+      <h2>Highlights</h2>
+      <ul class="highlights" id="highlights"></ul>
+    </section>
+
+    <div class="grid grid-2 section">
+      <section class="card">
+        <h2>Where the money went</h2>
+        <div class="chart-box"><canvas id="chart-category" aria-label="Spending by category"></canvas></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Category</th><th class="right">Spent</th><th class="right">Share</th></tr></thead>
+          <tbody id="category-rows"></tbody>
+        </table></div>
+      </section>
+      <section class="card">
+        <h2>Week by week</h2>
+        <div class="chart-box"><canvas id="chart-weekly" aria-label="Income and expenses per week"></canvas></div>
+        <h3 class="section">Budgets</h3>
+        <div id="budgets"></div>
+      </section>
+    </div>
+
+    <section class="card section">
+      <h2>Last 12 months</h2>
+      <div class="chart-box tall"><canvas id="chart-year" aria-label="Income, expenses and net per month"></canvas></div>
+    </section>
+
+    <section class="card section">
+      <h2>Custom analysis</h2>
+      <form id="custom" class="filters" novalidate>
+        <div class="field"><label for="c-from">From</label><input id="c-from" name="from" type="date" required></div>
+        <div class="field"><label for="c-to">To</label><input id="c-to" name="to" type="date" required></div>
+        <div class="field"><label for="c-gran">Group by</label>
+          <select id="c-gran" name="granularity"><option value="DAY">Day</option><option value="WEEK" selected>Week</option><option value="MONTH">Month</option></select>
+        </div>
+        <div><button class="btn primary" type="submit">Analyse</button></div>
+      </form>
+      <div class="form-error hidden" id="custom-error" role="alert"></div>
+      <div class="grid grid-4 section" id="custom-stats"></div>
+      <div class="chart-box section"><canvas id="chart-custom" aria-label="Custom range trend"></canvas></div>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>

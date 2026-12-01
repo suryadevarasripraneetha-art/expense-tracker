@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/settings.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head"><div><h1>Settings</h1><div class="muted" id="account-email"></div></div></div>
+
+    <div class="grid grid-2">
+      <section class="card">
+        <h2>Profile</h2>
+        <form id="profile-form" novalidate>
+          <div class="form-error hidden" role="alert"></div>
+          <div class="field"><label for="fullName">Full name</label><input id="fullName" name="fullName" maxlength="100" required></div>
+          <button class="btn primary" type="submit">Save</button>
+        </form>
+        <h2 class="section">Emails</h2>
+        <label class="check"><input type="checkbox" id="monthly-email"> Send me a monthly summary on the 1st</label>
+      </section>
+
+      <section class="card">
+        <h2>Change password</h2>
+        <form id="password-form" novalidate>
+          <div class="form-error hidden" role="alert"></div>
+          <div class="field"><label for="currentPassword">Current password</label><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required></div>
+          <div class="field"><label for="newPassword">New password</label><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" required>
+            <span class="muted small">At least 8 characters, with a letter and a number. You'll be logged out everywhere.</span></div>
+          <button class="btn primary" type="submit">Change password</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="card section">
+      <div class="page-head"><h2>My categories</h2>
+        <form id="category-form" class="filters" novalidate>
+          <div class="field"><label for="cat-name">New category</label><input id="cat-name" name="name" maxlength="50" required placeholder="e.g. Pets"></div>
+          <div class="field"><label for="cat-color">Colour</label><input id="cat-color" name="color" type="color" value="#2a9d8f"></div>
+          <div><button class="btn primary" type="submit">Add</button></div>
+        </form>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Type</th><th></th></tr></thead>
+        <tbody id="category-rows"></tbody>
+      </table></div>
+    </section>
+
+    <section class="card section">
+      <div class="page-head"><h2>Recent account activity</h2>
+        <button class="btn danger" id="logout-all" type="button">Log out of all devices</button></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>When</th><th>What</th><th>IP address</th><th>Browser</th></tr></thead>
+        <tbody id="activity-rows"></tbody>
+      </table></div>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>
