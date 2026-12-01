@@ -14,6 +14,8 @@ app:
     jwt:
       # Fixed TEST-ONLY key ("test-only-key-for-unit-tests-32b"), so tests never need your real secret.
       secret: dGVzdC1vbmx5LWtleS1mb3ItdW5pdC10ZXN0cy0zMmI=
+    refresh-token:
+      reuse-grace: 1s   # short, so the reuse-detection test only has to wait a moment
   jobs:
     # Tests call the jobs directly; the schedule must never fire during a test run.
     recurring-expenses-cron: "-"

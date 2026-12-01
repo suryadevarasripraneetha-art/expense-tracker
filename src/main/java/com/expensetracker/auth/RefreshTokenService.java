@@ -29,12 +29,14 @@ public class RefreshTokenService {
     private final AuditService auditService;
     private final Duration rememberMeTtl;
     private final Duration sessionTtl;
+    private final Duration reuseGrace;
 
     public RefreshTokenService(RefreshTokenRepository repository, SecurityProperties properties, AuditService auditService) {
         this.repository = repository;
         this.auditService = auditService;
         this.rememberMeTtl = properties.refreshToken().rememberMeTtl();
         this.sessionTtl = properties.refreshToken().sessionTtl();
+        this.reuseGrace = properties.refreshToken().reuseGrace();
     }
 
     /** The raw token goes into the cookie; it's never stored. */
@@ -65,6 +67,11 @@ public class RefreshTokenService {
         RefreshToken current = repository.findByTokenHash(hash(rawToken))
                 .orElseThrow(RefreshTokenService::invalidToken);
 
+        if (current.isRevoked() && current.isRecentlyRotated(now, reuseGrace) && current.getUser().isEnabled()) {
+            // Two tabs / parallel requests refreshed with the same cookie a moment apart.
+            // Give this caller its own new token instead of treating it as theft.
+            return new Rotation(current.getUser(), issue(current.getUser(), current.isRememberMe()));
+        }
         if (current.isRevoked()) {
             log.warn("Refresh token reuse detected for user {} - revoking all sessions", current.getUser().getId());
             repository.revokeAllForUser(current.getUser().getId(), now);
@@ -76,7 +83,7 @@ public class RefreshTokenService {
             throw invalidToken();
         }
 
-        current.revoke(now); // saved automatically at commit (JPA dirty checking)
+        current.markRotated(now); // saved automatically at commit (JPA dirty checking)
         IssuedToken next = issue(current.getUser(), current.isRememberMe());
         return new Rotation(current.getUser(), next);
     }
