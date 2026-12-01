@@ -130,7 +130,7 @@ class AuthFlowIntegrationTest {
     // ---------------------------------------------------------------- refresh + logout
 
     @Test
-    void refreshRotatesTokenAndReuseRevokesEverything() {
+    void refreshRotatesTokenAndReuseRevokesEverything() throws InterruptedException {
         signup("ana@example.com", PASSWORD);
         Cookie first = refreshCookie(login("ana@example.com", PASSWORD, true));
 
@@ -140,9 +140,36 @@ class AuthFlowIntegrationTest {
         Cookie second = refreshCookie(refreshed);
         assertThat(second.getValue()).isNotEqualTo(first.getValue());
 
-        // The old token was replaced; using it again looks like theft -> everything revoked.
+        Thread.sleep(1200); // past the reuse grace period (1 s in the test profile)
+
+        // The old token was replaced long ago; using it again looks like theft -> everything revoked.
         assertThat(refresh(first)).hasStatus(401);
         assertThat(refresh(second)).hasStatus(401);
+    }
+
+    @Test
+    void parallelRefreshWithinGracePeriodIsNotTreatedAsTheft() {
+        signup("ana@example.com", PASSWORD);
+        Cookie original = refreshCookie(login("ana@example.com", PASSWORD, true));
+
+        // Two tabs refresh with the same cookie a moment apart: both get a fresh token.
+        MvcTestResult tabA = refresh(original);
+        MvcTestResult tabB = refresh(original);
+
+        assertThat(tabA).hasStatusOk();
+        assertThat(tabB).hasStatusOk();
+        assertThat(refreshCookie(tabB).getValue()).isNotEqualTo(refreshCookie(tabA).getValue());
+        assertThat(refresh(refreshCookie(tabA))).hasStatusOk();   // nobody was logged out
+    }
+
+    @Test
+    void loggedOutTokenGetsNoGracePeriod() {
+        signup("ana@example.com", PASSWORD);
+        Cookie cookie = refreshCookie(login("ana@example.com", PASSWORD, false));
+
+        mvc.post().uri("/api/auth/logout").cookie(cookie).exchange();
+
+        assertThat(refresh(cookie)).hasStatus(401);
     }
 
     @Test
