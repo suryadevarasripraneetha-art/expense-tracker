@@ -21,6 +21,12 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 /**
  * Who may call what.
@@ -40,8 +46,29 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/swagger-ui/**",
             "/v3/api-docs/**",
-            "/error"
+            "/error",
+            // The website itself (phase 7): pages, styles and scripts are public files.
+            // The DATA they show comes from /api/**, which still needs a token.
+            "/", "/*.html", "/css/**", "/js/**", "/favicon.svg"
     };
+
+    /**
+     * Content-Security-Policy: the browser refuses scripts/styles/connections from anywhere
+     * not listed. If an attacker ever managed to inject a &lt;script&gt;, inline scripts and
+     * unknown domains would be blocked. Chart.js comes from the jsDelivr CDN.
+     * (Not applied to Swagger UI, which needs its own rules.)
+     */
+    private static final String CONTENT_SECURITY_POLICY = String.join("; ",
+            "default-src 'self'",
+            "script-src 'self' https://cdn.jsdelivr.net",
+            "style-src 'self'",
+            "img-src 'self' data:",
+            "connect-src 'self'",
+            "font-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'");
 
     private static final String[] PUBLIC_AUTH_URLS = {
             "/api/auth/signup",
@@ -79,7 +106,14 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(authenticationEntryPoint)  // 401 as JSON
-                        .accessDeniedHandler(accessDeniedHandler));         // 403 as JSON
+                        .accessDeniedHandler(accessDeniedHandler))          // 403 as JSON
+                .headers(headers -> headers
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(new OrRequestMatcher(
+                                        PathPatternRequestMatcher.pathPattern("/swagger-ui/**"),
+                                        PathPatternRequestMatcher.pathPattern("/swagger-ui.html"))),
+                                new StaticHeadersWriter("Content-Security-Policy", CONTENT_SECURITY_POLICY)))
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)));
         return http.build();
     }
 

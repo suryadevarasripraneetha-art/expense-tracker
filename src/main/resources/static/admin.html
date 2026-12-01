@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/admin.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head"><div><h1>Admin</h1><div class="muted">Users, audit log and scheduled jobs</div></div></div>
+
+    <section class="grid grid-4" id="stats" aria-label="App statistics"></section>
+
+    <section class="card section">
+      <h2>Users</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Verified</th><th>Status</th><th></th></tr></thead>
+        <tbody id="user-rows"></tbody>
+      </table></div>
+      <div id="user-pager"></div>
+    </section>
+
+    <section class="card section">
+      <div class="page-head"><h2>Audit log</h2>
+        <form id="audit-filter" class="filters" novalidate>
+          <div class="field"><label for="audit-user">User id</label><input id="audit-user" name="userId" type="number" min="1" placeholder="all users"></div>
+          <div><button class="btn" type="submit">Filter</button></div>
+        </form>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>When</th><th>User</th><th>Action</th><th>IP</th><th>Details</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table></div>
+      <div id="audit-pager"></div>
+    </section>
+
+    <section class="card section">
+      <h2>Run scheduled jobs now</h2>
+      <div class="grid grid-2">
+        <form id="job-recurring" class="filters" novalidate>
+          <div class="field"><label for="job-date">Recurring expenses as of</label><input id="job-date" name="date" type="date"></div>
+          <div><button class="btn" type="submit">Run</button></div>
+        </form>
+        <form id="job-monthly" class="filters" novalidate>
+          <div class="field"><label for="job-month">Monthly reports for</label><input id="job-month" name="month" type="month"></div>
+          <div><button class="btn" type="submit">Run</button></div>
+        </form>
+      </div>
+      <p class="muted small" id="job-result"></p>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>

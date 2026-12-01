@@ -102,6 +102,7 @@ app:
       cookie-secure: true
       remember-me-ttl: 30d   # "Remember me" ticked: stay logged in for 30 days
       session-ttl: 12h       # Not ticked: cookie dies with the browser; token max 12 hours
+      reuse-grace: 10s       # parallel refreshes (two tabs) within 10 s aren't treated as theft
     lockout:
       max-attempts: 5
       duration: 15m

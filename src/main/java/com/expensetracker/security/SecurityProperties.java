@@ -27,10 +27,12 @@ public record SecurityProperties(@Valid @NotNull Jwt jwt,
                       @NotNull Duration accessTokenTtl) {
     }
 
+    /** reuseGrace: how long a just-rotated token may still be presented without triggering reuse detection. */
     public record RefreshToken(@NotBlank String cookieName,
                                boolean cookieSecure,
                                @NotNull Duration rememberMeTtl,
-                               @NotNull Duration sessionTtl) {
+                               @NotNull Duration sessionTtl,
+                               @NotNull Duration reuseGrace) {
     }
 
     public record Lockout(@Min(1) int maxAttempts,

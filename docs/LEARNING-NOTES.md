@@ -674,3 +674,90 @@ captures messages. Awaitility (`await().atMost(10s).until(...)`) waits for backg
 8. What is a TTL index?
 9. How do you test code that runs on background threads?
 10. Why must you escape user input in HTML emails?
+
+---
+
+## Phase 7 – The website (HTML, CSS, JavaScript, Chart.js)
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| Pages | `static/*.html` | login, signup, forgot/reset password, verify email, dashboard, expenses, income, budgets, savings, recurring, analysis, settings, admin |
+| Styles | `static/css/app.css` | One stylesheet, CSS variables, automatic dark mode, responsive grid |
+| API client | `static/js/api.js` | fetch wrapper: JSON, access token, automatic refresh, error objects |
+| UI helpers | `static/js/ui.js` | Safe element builder `el()`, modal, toast, budget-alert popup, money/date formatting |
+| Layout | `static/js/layout.js` | Header, navigation, notification bell, logout, "verify your email" banner |
+| Page scripts | `static/js/pages/*.js` | One ES module per page |
+| Backend | `SecurityConfig`, `V10__refresh_token_rotated_at.sql`, `RefreshTokenService` | Public static files, Content-Security-Policy, refresh grace period |
+| Tests | `StaticPagesIntegrationTest` (14) + 2 new auth tests | Pages public, CSP present, no inline scripts, grace period |
+
+### Try it
+Run the app, open **http://localhost:8080** → sign up → add income, a budget and expenses on the dashboard.
+Go over a budget to see the **"Expenditure exceeded!"** popup. Open **Analysis** for the charts and use the bell for notifications.
+
+### How the browser stays logged in
+
+```
+ login  ->  access token (15 min) saved in sessionStorage   +   refresh token in HttpOnly cookie
+ every API call: Authorization: Bearer <access token>
+ token missing/expired (new tab, 15 min passed) -> POST /api/auth/refresh (browser sends cookie)
+                                                -> new access token (and a new cookie)
+ refresh fails (logged out / cookie expired)    -> go to /login.html?next=<this page>
+```
+- **sessionStorage** (not localStorage): per tab, gone when the tab closes; the access token is short-lived anyway.
+- JavaScript can never read the refresh token (HttpOnly), so an XSS bug can't steal the long-lived credential.
+- Several requests that notice an expired token share **one** refresh call (a single in-flight promise).
+
+### Concepts
+
+**Server-rendered vs. single-page vs. static multi-page.** We serve plain static files from `src/main/resources/static`
+(Spring Boot does this automatically) and every page loads its data from the REST API. No build step, no Node.js.
+The same API could later serve a React app or a mobile app.
+
+**ES modules.** `<script type="module">` + `import { api } from '../api.js'`: real modules in the browser, deferred
+by default, no bundler needed.
+
+**XSS prevention in the frontend.** User data is only inserted with `textContent` (our `el()` helper), never `innerHTML`.
+The test expense `Concert <b>tickets</b>` shows the tags as text.
+
+**Content-Security-Policy (CSP).** A response header telling the browser where scripts, styles and connections may come from:
+`script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self'; frame-ancestors 'none'…`.
+Inline scripts, `onclick=""` attributes and `style=""` attributes are blocked, so even an injected `<script>` wouldn't run.
+That's why the pages have no inline code, and why widths and colours are set via `element.style` in JS (allowed).
+`frame-ancestors 'none'` also prevents clickjacking. Swagger UI is excluded because it needs different rules.
+
+**Open-redirect protection.** After login we go to `?next=…` only if it's a same-site path (`/…`, not `//evil.com`).
+
+**Refresh token reuse grace period.** With rotation, two tabs refreshing at the same moment would look like theft and log
+the user out everywhere. A token replaced by rotation less than 10 s ago may be used again (it gets its own new token);
+a token revoked by *logout* never gets a grace period. This is the "reuse interval" used by Auth0 and others.
+
+**Dates in the browser.** `new Date().toISOString()` gives the **UTC** date, which is yesterday in India between 00:00 and 05:30.
+`today()` builds the date from local fields instead. Money uses `Intl.NumberFormat('en-IN')` → 1,00,000.00.
+
+**Referrer policy.** Reset and verification links contain tokens. `<meta name="referrer" content="no-referrer">` makes sure
+the token isn't sent to other sites in the `Referer` header.
+
+**Downloading a protected file.** A plain `<a href>` can't send the `Authorization` header, so the CSV export is fetched with
+the token and handed to the browser as a temporary `blob:` URL.
+
+**Accessibility basics.** Real `<label for>`, buttons (not clickable divs), `aria-label` on icon buttons, `role="alert"` on errors,
+`aria-current` on the active nav link, Escape closes modals.
+
+### Problems we hit in phase 7
+
+None at runtime: all tests passed on the first run, and the browser check (signup → dashboard → popup → charts →
+notifications → XSS test) showed no console errors. The main design issue (parallel refreshes vs. token rotation) was
+handled up front with the grace period.
+
+### Interview questions
+
+1. Where should a browser app store access and refresh tokens, and why?
+2. What is XSS? How do `textContent` and a Content-Security-Policy each help?
+3. What does `frame-ancestors 'none'` protect against?
+4. Why can rotation + reuse detection log users out when they open two tabs, and how do you fix it?
+5. What is an open redirect, and how do you prevent it in a `?next=` parameter?
+6. Why is `toISOString()` a bug for "today's date" in India?
+7. How do you download a file from an API that needs an `Authorization` header?
+8. Static multi-page app vs. SPA vs. server-side rendering: trade-offs?

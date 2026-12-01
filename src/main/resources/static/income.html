@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Income · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/income.js"></script>
+</head>
+<body>
+  <header id="app-header"></header>
+  <main class="container">
+    <div class="page-head">
+      <div><h1>Income</h1><div class="muted">Salary and everything else that comes in</div></div>
+      <button class="btn primary" id="add-income" type="button">+ Add income</button>
+    </div>
+    <section class="card">
+      <form id="filters" class="filters" novalidate>
+        <div class="field"><label for="f-from">From</label><input id="f-from" name="from" type="date"></div>
+        <div class="field"><label for="f-to">To</label><input id="f-to" name="to" type="date"></div>
+        <div><button class="btn primary" type="submit">Apply</button> <button class="btn" type="reset">Clear</button></div>
+      </form>
+    </section>
+    <section class="card section">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Source</th><th>Note</th><th class="right">Amount</th><th></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+      </table></div>
+      <div id="pager"></div>
+    </section>
+  </main>
+  <div id="toast-root"></div>
+</body>
+</html>

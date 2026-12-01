@@ -33,7 +33,7 @@ class LoginAttemptServiceTest {
     void setUp() {
         SecurityProperties properties = new SecurityProperties(
                 new SecurityProperties.Jwt("unused", "test", Duration.ofMinutes(15)),
-                new SecurityProperties.RefreshToken("refresh_token", false, Duration.ofDays(30), Duration.ofHours(12)),
+                new SecurityProperties.RefreshToken("refresh_token", false, Duration.ofDays(30), Duration.ofHours(12), Duration.ofSeconds(10)),
                 new SecurityProperties.Lockout(3, Duration.ofMinutes(15)));
         service = new LoginAttemptService(userRepository, properties, auditService);
         user = new User("Ana", "ana@example.com", "hash");

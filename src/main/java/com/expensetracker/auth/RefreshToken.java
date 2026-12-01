@@ -41,6 +41,10 @@ public class RefreshToken extends BaseEntity {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    /** Set when this token was replaced by a newer one (rotation), not when it was logged out. */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
     public RefreshToken(User user, String tokenHash, boolean rememberMe, Instant expiresAt) {
         this.user = user;
         this.tokenHash = tokenHash;
@@ -60,5 +64,15 @@ public class RefreshToken extends BaseEntity {
         if (revokedAt == null) {
             revokedAt = now;
         }
+    }
+
+    public void markRotated(Instant now) {
+        revoke(now);
+        rotatedAt = now;
+    }
+
+    /** Replaced by rotation less than {@code grace} ago (e.g. two tabs refreshing at the same moment). */
+    public boolean isRecentlyRotated(Instant now, java.time.Duration grace) {
+        return rotatedAt != null && rotatedAt.plus(grace).isAfter(now);
     }
 }
