@@ -24,4 +24,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** For batch jobs: only ids, so thousands of users don't all sit in memory as entities. */
     @Query("select u.id from User u where u.enabled = true order by u.id")
     List<Long> findEnabledUserIds();
+
+    // Derived count queries: Spring Data builds "select count(*) ... where ..." from the method name.
+    long countByEnabledTrue();
+
+    long countByEmailVerifiedTrue();
+
+    long countByCreatedAtAfter(java.time.Instant since);
 }
