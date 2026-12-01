@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Expense Tracker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/pages/auth.js"></script>
+</head>
+<body data-page="login">
+  <main class="auth-wrap">
+    <div class="card auth-card">
+      <span class="brand">Expense Tracker</span>
+      <p class="sub">Log in to see where your money goes</p>
+      <form id="login-form" novalidate>
+        <div class="form-error hidden" role="alert"></div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <label class="check"><input type="checkbox" name="rememberMe"> Remember me for 30 days</label>
+        <button class="btn primary block" type="submit">Log in</button>
+        <div class="auth-links">
+          <a href="/forgot-password.html">Forgot password?</a>
+          <a href="/signup.html">Create an account</a>
+        </div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>
