@@ -11,7 +11,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+
 @Tag(name = "Expenses", description = "Money going out")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
@@ -29,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final ExpenseExportService exportService;
 
-    public ExpenseController(ExpenseService expenseService) {
+    public ExpenseController(ExpenseService expenseService, ExpenseExportService exportService) {
         this.expenseService = expenseService;
+        this.exportService = exportService;
     }
 
     @Operation(summary = "Search my expenses",
@@ -42,6 +49,16 @@ public class ExpenseController {
                                                 @ParameterObject ExpenseFilter filter,
                                                 @ParameterObject Pageable pageable) {
         return expenseService.search(userId, filter, pageable);
+    }
+
+    @Operation(summary = "Download as CSV", description = "Same filters as the search (no paging). Opens in Excel / Google Sheets.")
+    @GetMapping(value = "/export.csv", produces = "text/csv")
+    public ResponseEntity<byte[]> exportCsv(@CurrentUserId Long userId, @ParameterObject ExpenseFilter filter) {
+        byte[] csv = exportService.exportCsv(userId, filter).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("expenses.csv").build().toString())
+                .body(csv);
     }
 
     @Operation(summary = "One expense")

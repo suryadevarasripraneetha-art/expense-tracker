@@ -761,3 +761,117 @@ handled up front with the grace period.
 6. Why is `toISOString()` a bug for "today's date" in India?
 7. How do you download a file from an API that needs an `Authorization` header?
 8. Static multi-page app vs. SPA vs. server-side rendering: trade-offs?
+
+---
+
+## Phase 8 – Final polish: CSV export, admin statistics, rate limiting, README
+
+### What we built
+
+| Area | Files | Purpose |
+|---|---|---|
+| CSV export | `common/CsvWriter`, `expense/ExpenseExportService`, `GET /api/expenses/export.csv` | Same filters as the list, Excel-friendly, safe against CSV injection |
+| Admin statistics | `admin/AdminStatsController`, `GET /api/admin/stats` | Users, verified, new signups, expense volume (counts only) |
+| Rate limiting | `security/RateLimitFilter` | Per-IP sliding window on login/signup/forgot/reset/verify → 429 + Retry-After |
+| Docs | `README.md` | Features, stack, architecture, setup, API overview, configuration, troubleshooting |
+| Tests | `CsvWriterTest`, `CsvExportIntegrationTest`, `AdminStatsIntegrationTest`, `RateLimitFilterTest`, `RateLimitIntegrationTest` | 16 new tests (154 total) |
+
+### Concepts
+
+**CSV / formula injection.** If a cell starts with `=`, `+`, `-` or `@`, Excel treats it as a formula. A description like
+`=HYPERLINK("http://evil","Click")` in an export could trick the person opening it. Prefixing such text with `'` makes it plain text.
+Also: quote fields containing commas/quotes/newlines and double the quotes (RFC 4180); add a UTF-8 BOM so Excel reads non-ASCII text correctly.
+
+**`Content-Disposition: attachment; filename="expenses.csv"`.** Tells the browser to download instead of displaying.
+
+**Bounded exports.** At most 10,000 rows per export, so one request can't load unlimited data into memory.
+For huge exports you'd stream rows (a JPA `Stream` + `StreamingResponseBody`) or generate the file in a background job.
+
+**Rate limiting.** A sliding-window log per (endpoint, IP): keep the request times of the last window; reject when full.
+Answer **429 Too Many Requests** with **Retry-After**. In-memory works for one instance. Several instances need a shared store (Redis + Bucket4j)
+or limits at the API gateway / reverse proxy. Related ideas: token bucket, fixed window (simpler, but bursty at window edges).
+A servlet `Filter` running before Spring Security rejects abusive traffic cheaply.
+
+**Separate test context for a feature switch.** Rate limiting is off in the test profile. `@TestPropertySource(properties = "app.rate-limit.enabled=true")`
+gives that one test class its own Spring context, a trade-off between startup time and isolation.
+
+**Unit-testing time-based logic.** `tryAcquire(rule, ip, nowMillis)` takes the time as a parameter, so tests pass explicit timestamps instead of sleeping.
+
+**Derived count queries.** `countByEnabledTrue()`, `countByCreatedAtAfter(Instant)`: Spring Data writes the SQL from the method name.
+
+### Problems we hit in phase 8
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| `@CsvSource` test errored on `'=1+1` | `'` is JUnit's default quote character in `@CsvSource` | `quoteCharacter = '"'` |
+| Admin stats test expected 2 new users, got 3 | The test admin itself was created recently (within 30 days) | Assert a range instead of an exact number |
+
+### Interview questions
+
+1. What is CSV injection and how do you prevent it?
+2. How would you export a million rows without running out of memory?
+3. Explain token bucket vs. sliding window rate limiting. How do you rate-limit across several servers?
+4. What should a 429 response include?
+5. How do you unit-test code that depends on the current time?
+
+---
+
+## Whole-project interview guide
+
+### The 60-second pitch
+"I built a personal finance web app with **Spring Boot 4 and Java 21**. Users record income and expenses, set weekly, monthly or custom
+budgets, and get an **'Expenditure exceeded!'** popup, a notification and an email when they overspend. There are savings goals,
+recurring expenses that are added automatically, and an analysis section with charts and a monthly report emailed on the 1st.
+Security uses **JWT access tokens with rotating refresh tokens in HttpOnly cookies** ('remember me'), roles, lockout and rate limiting.
+Money and core data live in **PostgreSQL** with Flyway migrations; notifications, the audit log and report snapshots in **MongoDB**.
+Emails go out asynchronously after the transaction commits. It has **154 automated tests** and a plain HTML/JS frontend with Chart.js."
+
+### Walk through one request (whiteboard question)
+`POST /api/expenses` →
+1. `RateLimitFilter` (not limited for this path) → Spring Security: `BearerTokenAuthenticationFilter` validates the JWT (signature, expiry, issuer) → `ROLE_USER`
+2. `DispatcherServlet` → `ExpenseController.create(@CurrentUserId, @Valid ExpenseRequest)`: Bean Validation, 400 with field errors if invalid
+3. `ExpenseService.create` (`@Transactional`, `@CacheEvict`): category ownership check, save via JPA
+4. `BudgetService.alertsFor`: SUM query in the same transaction (auto-flush includes the new row) → WARNING / EXCEEDED
+5. `BudgetAlertsRaised` event published → **after commit**, `@Async`: notification in MongoDB (deduplicated) + email
+6. Response `201 {expense, alerts}` → the frontend shows the popup
+
+### Design decisions you can defend
+| Decision | Why | Alternative |
+|---|---|---|
+| JWT + refresh-token rotation | Stateless API, short-lived access tokens, revocable sessions, theft detection | Server sessions (simpler, stateful) |
+| Refresh token in HttpOnly SameSite=Strict cookie | Not readable by JS (XSS), not sent cross-site (CSRF) | localStorage (XSS-exposed) |
+| PostgreSQL + Flyway | Money needs constraints, transactions, joins; reviewable schema history | `ddl-auto=update` (unsafe) |
+| MongoDB for notifications/audit/reports | Append-heavy, flexible, nested, auto-expiring (TTL) | A PostgreSQL table / JSONB column |
+| BigDecimal + NUMERIC(12,2) | Exact money arithmetic | double (rounding errors) |
+| Events + @TransactionalEventListener + @Async | No email for rolled-back data; fast responses; loose coupling | Calling MailService directly |
+| Feature-based packages | Everything about budgets in one place | Layer packages (controller/, service/…) |
+| Plain HTML/JS frontend | No build tooling; focus on the API; CSP-friendly | React/Angular SPA |
+
+### Top 25 questions, and where the answer is
+| # | Question | Phase |
+|---|---|---|
+| 1 | What does Spring Boot auto-configuration do? | 1 |
+| 2 | Profiles and externalised configuration: how do you keep secrets out of code? | 1 |
+| 3 | Flyway vs `ddl-auto`? | 1 |
+| 4 | How does `@RestControllerAdvice` give consistent errors? | 1 |
+| 5 | How does Spring AOP work, and what is the self-invocation problem? | 1, 5 |
+| 6 | Authentication vs authorization; 401 vs 403 | 2 |
+| 7 | JWT structure; where to store tokens in a browser | 2, 7 |
+| 8 | Refresh token rotation, reuse detection and the grace period | 2, 7 |
+| 9 | BCrypt vs SHA-256 | 2 |
+| 10 | CSRF and XSS: what protects this app from each? | 2, 7 |
+| 11 | `@Transactional`: propagation, rollback rules, `noRollbackFor` | 2, 6 |
+| 12 | IDOR and ownership checks | 3 |
+| 13 | N+1 problem and `@EntityGraph` | 3 |
+| 14 | JPA Specifications / dynamic queries | 3 |
+| 15 | Pagination and sorting safely | 3 |
+| 16 | Why BigDecimal for money? `equals` vs `compareTo` | 3, 4 |
+| 17 | Modelling weekly/monthly/custom periods with `java.time` | 4 |
+| 18 | Aggregations in SQL vs Java; DTO projections | 5 |
+| 19 | Caching with `@Cacheable` / `@CacheEvict`; cache invalidation | 5 |
+| 20 | Application events, `@TransactionalEventListener`, `@Async` | 6 |
+| 21 | Scheduled jobs: cron, idempotency, multiple instances | 6 |
+| 22 | Designing a secure password reset | 6 |
+| 23 | SQL vs NoSQL in one system (polyglot persistence) | 6 |
+| 24 | Content-Security-Policy, CSV injection, rate limiting | 7, 8 |
+| 25 | Unit vs slice vs integration tests; testing async code without Docker | 2, 5, 6 |

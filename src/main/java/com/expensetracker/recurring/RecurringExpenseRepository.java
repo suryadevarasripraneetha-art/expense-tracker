@@ -24,4 +24,6 @@ public interface RecurringExpenseRepository extends JpaRepository<RecurringExpen
     List<Long> findDueIds(@Param("today") LocalDate today);
 
     long countByCategoryId(Long categoryId);
+
+    long countByActiveTrue();
 }

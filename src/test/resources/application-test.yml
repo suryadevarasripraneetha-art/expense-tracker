@@ -20,6 +20,9 @@ app:
     # Tests call the jobs directly; the schedule must never fire during a test run.
     recurring-expenses-cron: "-"
     monthly-report-cron: "-"
+  rate-limit:
+    # Tests log in many times from 127.0.0.1; RateLimitIntegrationTest turns it back on.
+    enabled: false
   admin:
     name: Test Admin
     email: admin@test.local
