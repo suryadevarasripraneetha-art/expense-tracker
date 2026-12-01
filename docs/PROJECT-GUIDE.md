@@ -694,7 +694,7 @@ The result: **68 commits** on `main`, one clear merge per phase. Useful commands
 
 ### E. Looking inside the databases
 
-- **PostgreSQL:** open **pgAdmin 4**, connect with the `postgres` password from `D:\DevTools\credentials\postgres.txt`, then **Databases → expense_tracker → Schemas → public → Tables**. Right-click `expenses` → **View/Edit Data → All Rows**.
+- **PostgreSQL:** open **pgAdmin 4**, connect with your `postgres` superuser password, then **Databases → expense_tracker → Schemas → public → Tables**. Right-click `expenses` → **View/Edit Data → All Rows**.
 - **MongoDB:** open **MongoDB Compass**, connect to `mongodb://localhost:27017`, open the `expense_tracker` database: collections `notifications`, `audit_events`, `monthly_reports`.
 
 ### F. Running the tests
