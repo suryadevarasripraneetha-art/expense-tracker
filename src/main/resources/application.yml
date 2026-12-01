@@ -106,6 +106,9 @@ app:
     lockout:
       max-attempts: 5
       duration: 15m
+  # Max requests per IP on login/signup/forgot/reset/verify (rules in RateLimitFilter).
+  rate-limit:
+    enabled: true
   # Emails (sent through Mailpit locally: http://localhost:8025 shows them).
   mail:
     from: "Expense Tracker <no-reply@expensetracker.local>"
